@@ -241,31 +241,255 @@ pub fn sep_filter(img: &Image, kx: &[f32], ky: &[f32], border: Border) -> Image 
     out
 }
 
-/// OpenCV's `getGaussianKernel(ksize, sigma)` (float).
+/// OpenCV's `getGaussianKernel(ksize, sigma, CV_32F)`.
 pub fn gaussian_kernel(ksize: usize, sigma: f64) -> Vec<f32> {
     const SMALL: [&[f32]; 4] = [&[1.0], &[0.25, 0.5, 0.25], &[0.0625, 0.25, 0.375, 0.25, 0.0625], &[0.03125, 0.109375, 0.21875, 0.28125, 0.21875, 0.109375, 0.03125]];
-    if ksize % 2 == 1 && ksize <= 7 && sigma <= 0.0 {
-        return SMALL[ksize / 2].to_vec();
-    }
+    let fixed = (ksize % 2 == 1 && ksize <= 7 && sigma <= 0.0).then(|| SMALL[ksize / 2]);
     let sigma = if sigma > 0.0 { sigma } else { ((ksize as f64 - 1.0) * 0.5 - 1.0) * 0.3 + 0.8 };
     let scale2 = -0.5 / (sigma * sigma);
-    let mut k: Vec<f64> = (0..ksize)
+    let mut sum = 0f64;
+    let mut k: Vec<f32> = (0..ksize)
         .map(|i| {
             let x = i as f64 - (ksize as f64 - 1.0) * 0.5;
-            (scale2 * x * x).exp()
+            let t = fixed.map_or_else(|| (scale2 * x * x).exp(), |f| f[i] as f64);
+            let v = t as f32;
+            sum += v as f64;
+            v
         })
         .collect();
-    let sum: f64 = k.iter().sum();
-    k.iter_mut().for_each(|v| *v /= sum);
-    k.into_iter().map(|v| v as f32).collect()
+    let inv = 1.0 / sum;
+    k.iter_mut().for_each(|v| *v = (*v as f64 * inv) as f32);
+    k
 }
 
-/// `cv2.GaussianBlur(img, (0, 0), sigmaX, sigmaY)` for float images.
+/// `cv2.GaussianBlur(img, (0, 0), sigmaX, sigmaY)` for float images (sigmaY 0 = sigmaX).
 pub fn gaussian_blur(img: &Image, sigma_x: f64, sigma_y: f64) -> Image {
-    let ksize = |s: f64| ((s * 4.0 * 2.0 + 1.0).round() as usize) | 1; // depth CV_32F: round(sigma*4*2+1)|1
-    let kx = if sigma_x > 0.0 { gaussian_kernel(ksize(sigma_x), sigma_x) } else { vec![1.0] };
-    let ky = if sigma_y > 0.0 { gaussian_kernel(ksize(sigma_y), sigma_y) } else { vec![1.0] };
-    sep_filter(img, &kx, &ky, reflect101)
+    gaussian_blur_border(img, sigma_x, sigma_y, reflect101)
+}
+
+pub fn gaussian_blur_border(img: &Image, sigma_x: f64, sigma_y: f64, border: Border) -> Image {
+    let sigma_y = if sigma_y <= 0.0 { sigma_x } else { sigma_y };
+    let ksize = |s: f64| ((s * 4.0 * 2.0 + 1.0).round_ties_even() as usize) | 1;
+    let kx = gaussian_kernel(ksize(sigma_x), sigma_x);
+    let ky = gaussian_kernel(ksize(sigma_y), sigma_y);
+    sep_filter(img, &kx, &ky, border)
+}
+
+/// `cv2.filter2D` (correlation, float) with a small dense kernel; rows of `k` are y.
+pub fn filter2d(img: &Image, k: &[Vec<f32>], border: Border) -> Image {
+    let (w, h, c) = (img.width, img.height, img.channels);
+    let (ay, ax) = ((k.len() / 2) as isize, (k[0].len() / 2) as isize);
+    let taps: Vec<(isize, isize, f32)> = k
+        .iter()
+        .enumerate()
+        .flat_map(|(y, r)| r.iter().enumerate().filter(|(_, v)| **v != 0.0).map(move |(x, v)| (y as isize - ay, x as isize - ax, *v)))
+        .collect();
+    let mut o = Image::new(w, h, c);
+    o.data.par_chunks_mut(w * c).enumerate().for_each(|(y, row)| {
+        for x in 0..w {
+            for ch in 0..c {
+                let mut s = 0f32;
+                for (dy, dx, v) in &taps {
+                    let sx = border(x as isize + dx, w);
+                    let sy = border(y as isize + dy, h);
+                    s += img.data[(sy * w + sx) * c + ch] * v;
+                }
+                row[x * c + ch] = s;
+            }
+        }
+    });
+    o
+}
+
+/// `cv2.resize(INTER_LINEAR)` for float images.
+pub fn resize_linear(img: &Image, dw: usize, dh: usize) -> Image {
+    let tab = |ss: usize, ds: usize| -> Vec<(usize, usize, f32)> {
+        let scale = 1.0 / (ds as f64 / ss as f64);
+        (0..ds)
+            .map(|d| {
+                let mut f = ((d as f64 + 0.5) * scale - 0.5) as f32;
+                let mut s = f.floor() as isize;
+                f -= s as f32;
+                if s < 0 {
+                    f = 0.0;
+                    s = 0;
+                }
+                if s >= ss as isize - 1 {
+                    f = 0.0;
+                    s = ss as isize - 1;
+                }
+                let s = s as usize;
+                (s, (s + 1).min(ss - 1), f)
+            })
+            .collect()
+    };
+    let (xt, yt) = (tab(img.width, dw), tab(img.height, dh));
+    let c = img.channels;
+    let hrow = |y: usize| -> Vec<f32> {
+        let src = img.row(y);
+        let mut r = vec![0f32; dw * c];
+        for (dx, (s0, s1, f)) in xt.iter().enumerate() {
+            for ch in 0..c {
+                r[dx * c + ch] = if *f == 0.0 { src[s0 * c + ch] } else { src[s0 * c + ch] * (1.0 - f) + src[s1 * c + ch] * f };
+            }
+        }
+        r
+    };
+    let mut o = Image::new(dw, dh, c);
+    o.data.par_chunks_mut(dw * c).enumerate().for_each(|(dy, row)| {
+        let (s0, s1, f) = yt[dy];
+        let (r0, r1) = (hrow(s0), hrow(s1));
+        for i in 0..row.len() {
+            row[i] = r0[i] * (1.0 - f) + r1[i] * f;
+        }
+    });
+    o
+}
+
+/// OpenCV's `computeResizeAreaTab`: (dst, src, weight) entries.
+fn area_tab(ss: usize, ds: usize, scale: f64) -> Vec<(usize, usize, f32)> {
+    let mut t = Vec::new();
+    for dx in 0..ds {
+        let fsx1 = dx as f64 * scale;
+        let fsx2 = fsx1 + scale;
+        let cell = scale.min(ss as f64 - fsx1);
+        let mut sx1 = fsx1.ceil() as isize;
+        let sx2 = (fsx2.floor() as isize).min(ss as isize - 1);
+        sx1 = sx1.min(sx2);
+        if sx1 as f64 - fsx1 > 1e-3 {
+            t.push((dx, (sx1 - 1) as usize, ((sx1 as f64 - fsx1) / cell) as f32));
+        }
+        for sx in sx1..sx2 {
+            t.push((dx, sx as usize, (1.0 / cell) as f32));
+        }
+        if fsx2 - sx2 as f64 > 1e-3 {
+            t.push((dx, sx2 as usize, ((fsx2 - sx2 as f64).min(1.0).min(cell) / cell) as f32));
+        }
+    }
+    t
+}
+
+/// `cv2.resize(INTER_AREA)` when downscaling, for float images.
+pub fn resize_area(img: &Image, dw: usize, dh: usize) -> Image {
+    let (sw, sh, c) = (img.width, img.height, img.channels);
+    let sx = 1.0 / (dw as f64 / sw as f64);
+    let sy = 1.0 / (dh as f64 / sh as f64);
+    let (isx, isy) = (sx.round() as usize, sy.round() as usize);
+    if (sx - isx as f64).abs() < f64::EPSILON && (sy - isy as f64).abs() < f64::EPSILON && isx >= 1 && isy >= 1 {
+        // resizeAreaFast: plain block average
+        let scale = 1.0 / (isx * isy) as f32;
+        let mut o = Image::new(dw, dh, c);
+        for y in 0..dh {
+            for x in 0..dw {
+                for ch in 0..c {
+                    let mut s = 0f32;
+                    for yy in 0..isy {
+                        for xx in 0..isx {
+                            s += img.px((x * isx + xx).min(sw - 1), (y * isy + yy).min(sh - 1))[ch];
+                        }
+                    }
+                    o.px_mut(x, y)[ch] = s * scale;
+                }
+            }
+        }
+        return o;
+    }
+    let xt = area_tab(sw, dw, sx);
+    let yt = area_tab(sh, dh, sy);
+    let mut o = Image::new(dw, dh, c);
+    let mut sum = vec![0f32; dw * c];
+    let mut prev: Option<usize> = None;
+    for (dy, sy, beta) in &yt {
+        let src = img.row(*sy);
+        let mut buf = vec![0f32; dw * c];
+        for (dx, sx, a) in &xt {
+            for ch in 0..c {
+                buf[dx * c + ch] += src[sx * c + ch] * a;
+            }
+        }
+        if prev != Some(*dy) {
+            if let Some(p) = prev {
+                o.data[p * dw * c..(p + 1) * dw * c].copy_from_slice(&sum);
+            }
+            for (s, b) in sum.iter_mut().zip(&buf) {
+                *s = beta * b;
+            }
+            prev = Some(*dy);
+        } else {
+            for (s, b) in sum.iter_mut().zip(&buf) {
+                *s += beta * b;
+            }
+        }
+    }
+    if let Some(p) = prev {
+        o.data[p * dw * c..(p + 1) * dw * c].copy_from_slice(&sum);
+    }
+    o
+}
+
+/// chaiNNer's `fast_gaussian_blur` (downscale, blur, upscale, post-blur).
+pub fn fast_gaussian_blur(img: &Image, sigma_x: f64, sigma_y: f64) -> Image {
+    if sigma_x == 0.0 || sigma_y == 0.0 {
+        return img.clone();
+    }
+    let factor = |s: f64| -> f64 { match s {
+        s if s < 11.0 => 1.0,
+        s if s < 15.0 => 1.25,
+        s if s < 20.0 => 1.5,
+        s if s < 25.0 => 2.0,
+        s if s < 30.0 => 2.5,
+        s if s < 50.0 => 3.0,
+        s if s < 100.0 => 4.0,
+        s if s < 200.0 => 6.0,
+        _ => 8.0,
+    } };
+    let sizing = |size: usize, sigma: f64, f: f64| -> (usize, f64, f64) {
+        if f <= 1.0 {
+            return (size, 0.0, sigma);
+        }
+        let down = (size as f64 / f).ceil() as usize;
+        let f = size as f64 / down as f64;
+        (down, (sigma * sigma - f * f).sqrt() / f, f)
+    };
+    let f = factor(sigma_x).min(factor(sigma_y));
+    let (hd, yds, yus) = sizing(img.height, sigma_y, f);
+    let (wd, xds, xus) = sizing(img.width, sigma_x, f);
+    let mut img = img.clone();
+    if hd != img.height || wd != img.width {
+        let (w, h) = (img.width, img.height);
+        img = resize_area(&img, wd, hd);
+        img = gaussian_blur_border(&img, xds, yds, reflect);
+        img = resize_linear(&img, w, h);
+    }
+    if xus != 0.0 || yus != 0.0 {
+        img = gaussian_blur_border(&img, xus, yus, reflect);
+    }
+    img
+}
+
+/// `cv2.medianBlur` (replicated border), per channel.
+pub fn median_blur(img: &Image, ksize: usize) -> Image {
+    let (w, h, c) = (img.width, img.height, img.channels);
+    let r = (ksize / 2) as isize;
+    let mut o = Image::new(w, h, c);
+    o.data.par_chunks_mut(w * c).enumerate().for_each(|(y, row)| {
+        let mut v = Vec::with_capacity(ksize * ksize);
+        for x in 0..w {
+            for ch in 0..c {
+                v.clear();
+                for dy in -r..=r {
+                    for dx in -r..=r {
+                        let sx = replicate(x as isize + dx, w);
+                        let sy = replicate(y as isize + dy, h);
+                        v.push(img.data[(sy * w + sx) * c + ch]);
+                    }
+                }
+                v.sort_by(|a, b| a.total_cmp(b));
+                row[x * c + ch] = v[v.len() / 2];
+            }
+        }
+    });
+    o
 }
 
 /// `cv2.boxFilter` / `cv2.blur` (normalized) with a w×h kernel.
