@@ -66,4 +66,17 @@ CASES = [
     ("pixel_sai", "chainner:image:resize_pixel_art", {0: "img:rgba", 1: "super_sai2x"}),
     ("bbox", "chainner:image:get_bbox", {0: "img:gray", 1: 60}),
     ("dims", "chainner:image:get_dims", {0: "img:rgba"}),
+    # channels
+    ("combine_rgba", "chainner:image:combine_rgba", {0: "img:gray", 1: '{"kind":"grayscale","values":[0.3]}', 2: "img:gray"}),
+    ("merge_channels", "chainner:image:merge_channels", {0: "img:gray", 1: "img:gray"}),
+    ("merge_channels5", "chainner:image:merge_channels", {0: "img:rgb", 1: "img:gray", 2: "img:gray"}),
+    ("split_channels", "chainner:image:split_channels", {0: "img:rgba"}),
+    ("split_channels_rgb", "chainner:image:split_channels", {0: "img:rgb"}),
+    ("merge_transparency", "chainner:image:merge_transparency", {0: "img:rgba", 1: "img:gray"}),
+    ("split_transparency", "chainner:image:split_transparency", {0: "img:gray"}),
+    ("chroma_binary", "chainner:image:chroma_key", {0: "img:rgb", 1: '{"kind":"rgb","values":[0.5,0.5,0.4]}', 2: 1, 3: 15}),
+    ("chroma_trimap", "chainner:image:chroma_key", {0: "img:rgb", 1: '{"kind":"rgb","values":[0.5,0.5,0.4]}', 2: 2, 4: 10, 5: 25, 6: 2, 7: 3, 8: 1}),
+    ("fill_alpha_texture", "chainner:image:fill_alpha", {0: "img:rgba", 1: 1}),
+    ("fill_alpha_color", "chainner:image:fill_alpha", {0: "img:rgba", 1: 2}),
+    ("fill_alpha_nearest", "chainner:image:fill_alpha", {0: "img:rgba", 1: 3}),
 ]

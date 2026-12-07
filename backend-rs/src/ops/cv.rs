@@ -312,3 +312,69 @@ mod tests {
         assert_eq!(replicate(9, 5), 4);
     }
 }
+
+// ---------------------------------------------------------------- morphology
+
+/// `cv2.getStructuringElement(shape, (w, h))`: 0 rect, 1 cross, 2 ellipse.
+pub fn structuring_element(shape: i64, w: usize, h: usize) -> Vec<Vec<bool>> {
+    let mut k = vec![vec![false; w]; h];
+    let (r, c) = ((h / 2) as i64, (w / 2) as i64);
+    let inv_r2 = if r > 0 { 1.0 / (r * r) as f64 } else { 0.0 };
+    for (i, row) in k.iter_mut().enumerate() {
+        let (j1, j2) = match shape {
+            0 => (0, w as i64),
+            1 => {
+                if i as i64 == r { (0, w as i64) } else { (c, c + 1) }
+            }
+            _ => {
+                let dy = i as i64 - r;
+                if dy.abs() <= r {
+                    let dx = crate::util::round_half_even(c as f64 * (((r * r - dy * dy) as f64) * inv_r2).sqrt()) as i64;
+                    ((c - dx).max(0), (c + dx + 1).min(w as i64))
+                } else {
+                    (0, 0)
+                }
+            }
+        };
+        for j in j1..j2 {
+            row[j as usize] = true;
+        }
+    }
+    k
+}
+
+/// `cv2.erode` / `cv2.dilate` (default border: ignored), any channel count.
+pub fn morph(img: &Image, kernel: &[Vec<bool>], dilate: bool, iterations: usize) -> Image {
+    let kh = kernel.len();
+    let kw = kernel.first().map_or(0, Vec::len);
+    let (ay, ax) = ((kh / 2) as isize, (kw / 2) as isize);
+    let offsets: Vec<(isize, isize)> = (0..kh)
+        .flat_map(|y| (0..kw).map(move |x| (y, x)))
+        .filter(|(y, x)| kernel[*y][*x])
+        .map(|(y, x)| (y as isize - ay, x as isize - ax))
+        .collect();
+    let (w, h, c) = (img.width, img.height, img.channels);
+    let mut cur = img.clone();
+    for _ in 0..iterations {
+        let src = cur.clone();
+        cur.data.par_chunks_mut(w * c).enumerate().for_each(|(y, row)| {
+            for x in 0..w {
+                for ch in 0..c {
+                    let mut v = if dilate { f32::NEG_INFINITY } else { f32::INFINITY };
+                    for (dy, dx) in &offsets {
+                        let (sx, sy) = (x as isize + dx, y as isize + dy);
+                        if sx < 0 || sy < 0 || sx >= w as isize || sy >= h as isize {
+                            continue;
+                        }
+                        let s = src.data[(sy as usize * w + sx as usize) * c + ch];
+                        v = if dilate { v.max(s) } else { v.min(s) };
+                    }
+                    if v.is_finite() {
+                        row[x * c + ch] = v;
+                    }
+                }
+            }
+        });
+    }
+    cur
+}
