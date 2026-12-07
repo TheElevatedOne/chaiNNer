@@ -3,17 +3,26 @@ from dataclasses import dataclass
 import torch
 
 from api import DropdownSetting, NodeContext, NumberSetting, ToggleSetting
-from gpu import nvidia
+from gpu import gpus, nvidia
 from logger import logger
 from system import is_arm_mac
 
 from . import package
 
+def _xpu_available() -> bool:
+    xpu = getattr(torch, "xpu", None)
+    return xpu is not None and xpu.is_available()
+
+
 if not is_arm_mac:
     gpu_list = []
+    # CUDA devices are Nvidia GPUs, or AMD GPUs with the ROCm build of PyTorch
     for i in range(torch.cuda.device_count()):
         device_name = torch.cuda.get_device_properties(i).name
         gpu_list.append(device_name)
+    if not gpu_list and _xpu_available():
+        for i in range(torch.xpu.device_count()):  # type: ignore
+            gpu_list.append(torch.xpu.get_device_properties(i).name)  # type: ignore
 
     package.add_setting(
         DropdownSetting(
@@ -43,6 +52,9 @@ package.add_setting(
 should_fp16 = False
 if nvidia.is_available:
     should_fp16 = nvidia.all_support_fp16
+elif torch.cuda.is_available() or _xpu_available():
+    # AMD (ROCm) and Intel Arc: FP16 is fast on everything PyTorch supports
+    should_fp16 = gpus.all_support_fp16
 else:
     should_fp16 = is_arm_mac
 
@@ -55,8 +67,8 @@ package.add_setting(
             " back to full-precision (FP32) mode when CPU mode is selected."
             if is_arm_mac
             else (
-                "Runs PyTorch in half-precision (FP16) mode for less VRAM usage. RTX"
-                " GPUs also get a speedup. It falls back to full-precision (FP32)"
+                "Runs PyTorch in half-precision (FP16) mode for less VRAM usage. RTX,"
+                " Radeon RX 5000+ and Arc GPUs also get a speedup. It falls back to full-precision (FP32)"
                 " mode when CPU mode is selected."
             )
         ),
@@ -75,7 +87,7 @@ package.add_setting(
     )
 )
 
-if nvidia.is_available:
+if torch.cuda.is_available() or _xpu_available():
     package.add_setting(
         ToggleSetting(
             label="Force CUDA Cache Wipe (not recommended)",
@@ -105,9 +117,12 @@ class PyTorchSettings:
         # CPU override
         if self.use_cpu:
             device = "cpu"
-        # Check for Nvidia CUDA
+        # Nvidia CUDA, or AMD with the ROCm build (HIP is exposed as "cuda")
         elif torch.cuda.is_available() and torch.cuda.device_count() > 0:
             device = f"cuda:{self.gpu_index}"
+        # Intel Arc
+        elif _xpu_available():
+            device = f"xpu:{self.gpu_index}"
         # Check for Apple MPS
         elif (
             hasattr(torch, "backends")

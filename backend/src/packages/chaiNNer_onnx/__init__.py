@@ -11,10 +11,13 @@ if is_arm_mac:
     inst_hint = general
 else:
     package_description = (
-        f"{general} {conversion} It is fastest when CUDA is supported. If TensorRT is"
+        f"{general} {conversion} It uses CUDA on Nvidia GPUs and DirectML on any GPU on"
+        " Windows (AMD, Intel, Nvidia). On Linux with an AMD GPU it runs on the CPU"
+        " unless an onnxruntime build with ROCm/MIGraphX is installed; use NCNN"
+        " (Vulkan) or PyTorch (ROCm) for AMD GPU acceleration there. If TensorRT is"
         " installed on the system, it can also be configured to use that."
     )
-    inst_hint = f"{general} It does not support AMD GPUs, in linux."
+    inst_hint = general
 
 
 def get_onnx_runtime():

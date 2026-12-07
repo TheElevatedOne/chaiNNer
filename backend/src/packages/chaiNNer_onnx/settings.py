@@ -28,20 +28,31 @@ if not is_arm_mac:
 def get_providers():
     providers = cast(list[str], ort.get_available_providers())
 
+    # first GPU provider that is available: Nvidia, AMD (ROCm/MIGraphX on Linux),
+    # any DirectX 12 GPU on Windows (AMD, Intel, Nvidia), then the CPU
     default = providers[0]
-    if "CUDAExecutionProvider" in providers:
-        default = "CUDAExecutionProvider"
-    elif "CPUExecutionProvider" in providers:
-        default = "CPUExecutionProvider"
+    for preferred in (
+        "CUDAExecutionProvider",
+        "ROCMExecutionProvider",
+        "MIGraphXExecutionProvider",
+        "DmlExecutionProvider",
+        "CPUExecutionProvider",
+    ):
+        if preferred in providers:
+            default = preferred
+            break
 
     return providers, default
 
 
 def get_provider_label(identifier: str) -> str:
     label = identifier.replace("ExecutionProvider", "")
-    if label.lower() == "tensorrt":
-        label = "TensorRT"
-    return label
+    return {
+        "tensorrt": "TensorRT",
+        "dml": "DirectML",
+        "rocm": "ROCm",
+        "migraphx": "MIGraphX",
+    }.get(label.lower(), label)
 
 
 execution_providers, default_provider = get_providers()

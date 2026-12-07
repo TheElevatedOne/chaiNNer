@@ -7,11 +7,11 @@ import psutil
 import torch
 from spandrel import ImageModelDescriptor, ModelTiling
 
-from api import KeyInfo, NodeContext, Progress
+from api import KeyInfo, NodeContext, Progress, get_parallel_workers
 from logger import logger
 from nodes.groups import Condition, if_enum_group, if_group
 from nodes.impl.pytorch.auto_split import pytorch_auto_split
-from nodes.impl.pytorch.utils import safe_cuda_cache_empty
+from nodes.impl.pytorch.utils import gpu_mem_info, safe_cuda_cache_empty
 from nodes.impl.upscale.auto_split_tiles import (
     CUSTOM,
     NO_TILING,
@@ -63,13 +63,13 @@ def upscale(
                 model_bytes = sum(p.numel() * 4 for p in model.model.parameters())
                 MODEL_BYTES_CACHE[model] = model_bytes
 
-            if "cuda" in device.type:
+            if device.type in ("cuda", "xpu"):
+                # "cuda" is also AMD ROCm (HIP); "xpu" is Intel
                 if options.use_fp16:
                     model_bytes = model_bytes // 2
-                mem_info: tuple[int, int] = torch.cuda.mem_get_info(device)  # type: ignore
-                _free, total = mem_info
-                # only use 75% of the total memory
-                total = int(total * 0.75)
+                _free, total = gpu_mem_info(device)
+                # only use 75% of the total memory, shared by parallel workers
+                total = int(total * 0.75) // get_parallel_workers()
                 if options.budget_limit > 0:
                     total = min(options.budget_limit * 1024**3, total)
                 # Estimate using 80% of the value to be more conservative
@@ -87,7 +87,7 @@ def upscale(
                 free = psutil.virtual_memory().available
                 if options.budget_limit > 0:
                     free = min(options.budget_limit * 1024**3, free)
-                budget = int(free * 0.8)
+                budget = int(free * 0.8) // get_parallel_workers()
                 return MaxTileSize(
                     estimate_tile_size(
                         budget,

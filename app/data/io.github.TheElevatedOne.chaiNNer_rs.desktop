@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=chaiNNer-rs
+GenericName=Image Processing Node Editor
+Comment=Node-based image processing and AI upscaling
+Exec=chainner-rs %f
+Icon=io.github.TheElevatedOne.chaiNNer_rs
+Terminal=false
+Categories=Graphics;2DGraphics;RasterGraphics;
+Keywords=upscale;image;batch;node;ai;esrgan;pytorch;onnx;ncnn;
+MimeType=application/x-chainner-chain;
+StartupWMClass=io.github.TheElevatedOne.chaiNNer_rs

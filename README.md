@@ -1,150 +1,159 @@
-# chaiNNer
+# chaiNNer-rs
+
+![Static Badge](https://img.shields.io/badge/CLAUDE-VIBECODED?style=for-the-badge&logo=claude&label=VIBECODED&labelColor=%23333333&color=%23de7356)
+
+<p align="center"><img src="src/public/icons/png/256x256.png" alt="chaiNNer icon" width="128"></p>
+
+A node-based image processing and AI upscaling app for Linux, Windows and macOS. It is a fork of
+[chaiNNer][upstream] that replaces the Electron/TypeScript front-end with a native Rust one and keeps chaiNNer's
+Python backend. The backend has been reworked so AMD and Intel GPUs work as well as Nvidia ones.
+
+![Node editor with a Create Noise → Box Blur → View Image chain after a run, showing the preview](docs/screenshots/editor.png)
+
+## Features
+
+- **Same editor as chaiNNer**: the node palette, the canvas, the node look, the type checks on connections, the
+  search menu, and the same shortcuts and menus. The front-end is written in Rust with [egui][egui] and drawn on
+  the GPU through wgpu (Vulkan, Metal, DirectX 12 or OpenGL).
+- **Opens every chaiNNer chain**: `.chn` files from any chaiNNer version are converted with chaiNNer's own
+  migrations (run in an embedded JavaScript engine), so they load exactly as they do in chaiNNer. All 46 test
+  chains in `tests/data/` load.
+- **Missing nodes stay in the chain**: a node whose package isn't installed (for example PyTorch) is kept with
+  its settings and connections. It is marked with a warning and a **Manage Dependencies** button, and becomes
+  a normal node once the package is installed.
+- **AMD, Intel and Nvidia GPUs**: the backend detects GPUs of all three vendors and installs the matching
+  PyTorch build: ROCm 6.3 for AMD on Linux, XPU for Intel Arc, CUDA 12.6/12.8 for Nvidia, CPU otherwise.
+  ONNX Runtime prefers CUDA, then ROCm, MIGraphX, DirectML, then the CPU.
+- **Parallel batches**: Load Images, Load Video and the other batch nodes can process several items at the
+  same time, with one model copy per worker (see [Parallel batch processing](#parallel-batch-processing)).
+- **The same backend and nodes**: all of chaiNNer's nodes (image, PyTorch, NCNN, ONNX, TensorRT, external
+  Stable Diffusion), the dependency manager and the integrated Python work as in chaiNNer.
+- **Small and quick to start**: one ~40 MB executable instead of an Electron runtime.
+
+![An old chain that uses PyTorch nodes, opened without PyTorch installed: the nodes are kept with a warning](docs/screenshots/missing-nodes.png)
+
+## Requirements
+
+- A GPU with Vulkan, Metal, DirectX 12 or OpenGL 3.3 for the interface.
+- Python 3.11 for the backend. chaiNNer-rs downloads its own copy (python-build-standalone 3.11.5) on the
+  first start unless you choose a system Python under **Settings → Python**.
+- For AI nodes on a GPU:
+  - **AMD**: Linux with the `amdgpu` driver and `/dev/kfd` (ROCm). No system ROCm install is needed, because the
+    PyTorch wheels bring their own. RX 6000/7000 cards that ROCm doesn't list officially get
+    `HSA_OVERRIDE_GFX_VERSION` set automatically. On Windows, use the NCNN nodes (Vulkan) or ONNX with
+    DirectML.
+  - **Nvidia**: a driver for CUDA 12.6 (GTX 900/1000) or 12.8 (RTX and newer).
+  - **Intel Arc**: Linux or Windows with the Intel GPU driver.
+
+## Building
+
+You need Rust 1.95 or newer.
+
+```sh
+git clone https://github.com/TheElevatedOne/chaiNNer.git
+cd chaiNNer/app
+cargo build --release
+./target/release/chainner-rs
+```
+
+The app looks for the backend's `run.py` in this order:
+
+1. the directory in `CHAINNER_BACKEND`
+2. `../share/chainner-rs/backend/src/run.py` next to the executable (system install)
+3. `backend/src/run.py` next to the executable (portable folder)
+4. `backend/src/run.py` in the source tree it was built from
+
+To install system-wide, copy these files:
+
+| File | Install to |
+|---|---|
+| `app/target/release/chainner-rs` | `/usr/bin/` |
+| `backend/` | `/usr/share/chainner-rs/backend/` |
+| `app/data/io.github.TheElevatedOne.chaiNNer_rs.desktop` | `/usr/share/applications/` |
+| `app/data/io.github.TheElevatedOne.chaiNNer_rs.metainfo.xml` | `/usr/share/metainfo/` |
+| `app/data/io.github.TheElevatedOne.chaiNNer_rs.mime.xml` | `/usr/share/mime/packages/` |
+| `app/data/io.github.TheElevatedOne.chaiNNer_rs.png` | `/usr/share/icons/hicolor/256x256/apps/` |
+| `app/completions/chainner-rs.bash` | `/usr/share/bash-completion/completions/chainner-rs` |
+| `app/completions/_chainner-rs` | `/usr/share/zsh/site-functions/` |
+| `app/completions/chainner-rs.fish` | `/usr/share/fish/vendor_completions.d/` |
+
+Run the tests with `cargo test` in `app/`.
+
+## Usage
+
+```sh
+chainner-rs                    # start with an empty chain (or the startup template)
+chainner-rs upscale.chn        # open a chain
+```
+
+```text
+Usage: chainner-rs [OPTIONS] [CHAIN.chn]
+
+Options:
+  --backend URL        Use an already running backend instead of starting one
+  --profile DIR        Use DIR for settings and data (throwaway profile)
+  --screenshot FILE    Start, wait until the nodes are loaded (and the chain is
+                       open), save the window as PNG FILE and quit
+  --run                With --screenshot: run the chain first
+  --self-test          Run internal checks (no window), then exit
+  --version            Print the version
+  -h, --help           Show this help
+
+Environment: CHAINNER_PROFILE (like --profile), CHAINNER_BACKEND (directory of the
+backend's run.py), CHAINNER_VERBOSE=1 (all backend log lines),
+HSA_OVERRIDE_GFX_VERSION (AMD ROCm; set automatically for RDNA 2/3 cards).
+```
 
-[![GitHub Latest Release](https://img.shields.io/github/v/release/chaiNNer-org/chaiNNer)](https://github.com/chaiNNer-org/chaiNNer/releases/latest)
-[![GitHub Total Downloads](https://img.shields.io/github/downloads/chaiNNer-org/chaiNNer/total)](https://github.com/chaiNNer-org/chaiNNer/releases)
-[![License](https://img.shields.io/github/license/chaiNNer-org/chaiNNer)](./LICENSE)
-[![Discord](https://img.shields.io/discord/930865462852591648?label=Discord&logo=Discord&logoColor=white&color=5865F2)](https://discord.gg/pzvAKPKyHM)
-[![ko-fi](https://img.shields.io/badge/Ko--fi-Support%20chaiNNer%20-hotpink?logo=kofi&logoColor=white)](https://ko-fi.com/T6T46KTTW)
-![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)
+The shortcuts are chaiNNer's: <kbd>Ctrl</kbd>+<kbd>O</kbd>/<kbd>S</kbd> open and save,
+<kbd>F5</kbd> runs the chain, <kbd>F6</kbd> pauses, <kbd>F7</kbd> stops, <kbd>Ctrl</kbd>+<kbd>Z</kbd>/<kbd>Y</kbd>
+undo and redo, <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicates, <kbd>Ctrl</kbd>+<kbd>0</kbd> fits the view, and a right
+click on the canvas opens the node search.
 
-<p align="center">
-  <a href="https://github.com/chaiNNer-org/chaiNNer/releases" target="_blank">
-    <img src="docs/assets/banner.png" width="720" />
-  </a>
-</p>
+### Parallel batch processing
 
-A node-based image processing GUI aimed at making chaining image processing tasks easy and customizable. Born as an AI upscaling application, chaiNNer has grown into an extremely flexible and powerful programmatic image processing application.
+Set **Settings → Python → Batch processing → Parallel batch workers** to the number of items to process at
+the same time.
 
-ChaiNNer gives you a level of customization of your image processing workflow that very few others do. Not only do you have full control over your processing pipeline, you can do incredibly complex tasks just by connecting a few nodes together.
+| Setting | Default | What it does |
+|---|---|---|
+| Parallel batch workers | `1` | Items of a batch processed at once. `1` processes them one after another, as in chaiNNer. |
+| Separate model instances per worker | on | Every worker loads its own copy of models and other inputs that are outside the batch. Off: the first item loads them and all workers share that copy, which uses less VRAM. |
 
-ChaiNNer is also cross-platform, meaning you can run it on Windows, MacOS, and Linux.
+Collectors (for example Merge Spritesheet) still receive the items in their original order, and the outputs
+are the same as with one worker. PyTorch's automatic tile size divides the free VRAM between the workers.
+More workers help most when a chain mixes file I/O, CPU nodes and the GPU. A chain that already keeps the GPU
+busy (large images, big models) gains little.
 
-For help, suggestions, or just to hang out, you can join the [chaiNNer Discord server](https://discord.gg/pzvAKPKyHM)
+## Configuration
 
-ChaiNNer is under active development. If you're knowledgeable in TypeScript, React, or Python, feel free to contribute to this project and help us continue to improve it.
+Settings are stored in `settings.json` in:
 
-## Installation
+- Linux: `~/.config/chaiNNer-rs/`
+- Windows: `%APPDATA%\chaiNNer-rs\`
+- macOS: `~/Library/Application Support/chaiNNer-rs/`
 
-Download the latest release from the [Github releases page](https://github.com/chaiNNer-org/chaiNNer/releases) and run the installer best suited for your system. Simple as that.
+The integrated Python, installed packages and the backend's logs are in the data directory
+(`~/.local/share/chaiNNer-rs/` on Linux). chaiNNer's own settings are never read or changed.
 
-You don't even need to have Python installed, as chaiNNer will download an isolated integrated Python build on startup. From there, you can install all the other dependencies via the Dependency Manager.
+## Differences from chaiNNer
 
-If you do wish to use your system Python installation still, you can turn the system Python setting on. However, it is much more recommended to use integrated Python. If you do wish to use your system Python, Python 3.10 or later is required (3.11+ recommended).
+- The front-end is native Rust (egui) instead of Electron, React and TypeScript.
+- AMD GPUs get ROCm PyTorch on Linux, and Intel Arc gets XPU PyTorch. chaiNNer installs CUDA or CPU builds
+  only.
+- Fake Nvidia devices reported by ZLUDA's NVML library are ignored, so they no longer cause CUDA packages to
+  be installed on AMD systems.
+- Batches can run in parallel.
+- Unknown nodes in a chain are kept instead of removed.
+- Backend fixes: the dependency installer reinstalls PyTorch when the build (CUDA/ROCm/CPU) changes, passes
+  several package indexes correctly, pins setuptools below 81 (the backend needs `pkg_resources`), and the
+  backend forwards query parameters to its worker.
 
-If you'd like to test the latest changes and tweaks, try out our [nightly builds](https://github.com/chaiNNer-org/chaiNNer-nightly)
+Not done yet: release builds, AUR packages and CI. The Electron front-end in `src/` is still in the tree as a
+reference and will be removed.
 
-## How To Use
+## License
 
-### Basic Usage
+GPL-3.0, like chaiNNer. See [LICENSE](LICENSE). Not affiliated with the chaiNNer project.
 
-While it might seem intimidating at first due to all the possible options, chaiNNer is pretty simple to use. For example, this is all you need to do in order to perform an upscale:
-
-<p align="center">
-    <img src="docs/assets/simple_screenshot.png" width="480" />
-</p>
-
-Before you get to this point though, you'll need to install one of the neural network frameworks from the dependency manager. You can access this via the button in the upper-right-hand corner. ChaiNNer offers support for PyTorch (with select model architectures), NCNN, ONNX, and TensorRT. For Nvidia users, PyTorch or TensorRT will be the preferred way to upscale. For AMD users, NCNN will be the preferred way to upscale (or PyTorch with ROCm on Linux).
-
-All the other Python dependencies are automatically installed, and chaiNNer even carries its own integrated Python support so that you do not have to modify your existing Python configuration.
-
-Then, all you have to do is drag and drop (or double click) node names in the selection panel to bring them into the editor. Then, drag from one node handle to another to connect the nodes. Each handle is color-coded to its specific type, and while connecting will show you only the compatible connections. This makes it very easy to know what to connect where.
-
-Once you have a working chain set up in the editor, you can press the green "run" button in the top bar to run the chain you have made. You will see the connections between nodes become animated, and start to un-animate as they finish processing. You can stop or pause processing with the red "stop" and yellow "pause" buttons respectively.
-
-<p align="center">
-    <img src="docs/assets/screenshot.png" width="540" />
-</p>
-
-Don't forget, there are plenty of non-upscaling tasks you can do with chaiNNer as well!
-
-### Tips & Tricks
-
-To select multiple nodes, hold down shift and drag around all the nodes you want to be selected. You can also select an individual node by just clicking on it. When nodes are selected, you can press backspace or delete to delete them from the editor.
-
-To perform batch processing on a folder of images, use the "Load Images" node. To process videos, use the "Load Video" node. It's important to note however that you cannot use both "Load Images" and "Load Video" nodes (or any two nodes that perform batch iteration) together in a chain. You can however combine the output (collector) nodes in the chain, for example using "Save Image" with "Load Video", and "Save Video" with "Load Images".
-
-You can right-click in the editor viewport to show an inline nodes list to select from. You also can get this menu by dragging a connection out to the editor rather than making an actual connection, and it will show compatible nodes to automatically create a connection with.
-
-### Helpful Resources
-
--   [Kim's chaiNNer Templates](https://github.com/kimberly990/kim-chaiNNer-Templates/)
-    -   A collection of useful chain templates that can quickly get you started if you are still new to using chaiNNer.
--   [OpenModelDB Model Database](https://openmodeldb.info/)
-    -   A nice collection of Super-Resolution models that have been trained by the community.
--   [Interactive Visual Comparison of Upscaling Models](https://phhofm.github.io/upscale/multimodels.html)
-    -   An online comparison of different models. The author also provides a list of [favorites](https://phhofm.github.io/upscale/favorites.html).
-
-## Compatibility Notes
-
--   MacOS versions 10.x and below are not supported.
-
--   Windows versions 8.1 and below are also not supported.
-
--   Apple Silicon Macs are supported with PyTorch MPS acceleration. ONNX only supports the CPU Execution Provider, and NCNN may not work properly on some configurations.
-
--   Some NCNN users with non-Nvidia GPUs might get all-black outputs. I am not sure what to do to fix this as it appears to be due to the graphics driver crashing as a result of going out of memory. If this happens to you, try manually setting a tiling amount.
-
--   To use the Clipboard nodes, Linux users need to have xclip or, for wayland users, wl-copy installed.
-
-## GPU Support
-
-**Nvidia GPUs:** Full support via PyTorch (CUDA), ONNX, and TensorRT. TensorRT offers the best performance for supported models.
-
-**AMD GPUs:**
-- On Linux, AMD GPUs can use PyTorch via ROCm
-- NCNN is available on all platforms for AMD GPUs
-
-**Apple Silicon (M1/M2/M3):** PyTorch MPS acceleration is supported.
-
-**Intel GPUs:** NCNN inference is supported for Intel GPUs.
-
-**CPU:** All frameworks support CPU-only mode as a fallback.
-
-For NCNN, make sure to select which GPU you want to use in the settings. It might be defaulting to your integrated graphics!
-
-## Model Architecture Support
-
-ChaiNNer currently supports a limited amount of neural network architectures. More architectures will be supported in the future.
-
-### PyTorch
-
-As of v0.21.0, chaiNNer uses our new package called [Spandrel](https://github.com/chaiNNer-org/spandrel) to support Pytorch model architectures. For a list of what's supported, [check out the list there](https://github.com/chaiNNer-org/spandrel#model-architecture-support).
-
-### NCNN
-
-#### Single Image Super Resolution
-
--   Technically, almost any SR model should work assuming they follow a typical CNN-based SR structure. However, I have only tested with ESRGAN (and its variants) and with Waifu2x.
-
-### ONNX
-
-#### Single Image Super Resolution
-
--   Similarly to NCNN, technically almost any SR model should work assuming they follow a typical CNN-based SR structure. However, I have only tested with ESRGAN.
-
-#### Background Removal
-
--   [u2net](https://github.com/danielgatis/rembg) | [u2net](https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2net.onnx), [u2netp](https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx), [u2net_cloth_seg](https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2net_cloth_seg.onnx), [u2net_human_seg](https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2net_human_seg.onnx), [silueta](https://github.com/danielgatis/rembg/releases/download/v0.0.0/silueta.onnx)
--   [isnet](https://github.com/xuebinqin/DIS) | [isnet](https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx)
-
-### TensorRT
-
-TensorRT provides optimized inference for Nvidia GPUs. Models must be converted to TensorRT engine format for use. This offers the best performance on supported hardware.
-
-## Troubleshooting
-
-For troubleshooting information, view the [troubleshooting document](https://github.com/chaiNNer-org/chaiNNer/wiki/06--Troubleshooting).
-
-## Building chaiNNer Yourself
-
-I provide pre-built versions of chaiNNer here on GitHub. However, if you would like to build chaiNNer yourself, simply run `npm install` (make sure that you have at least npm v7 installed) to install all the nodejs dependencies, and `npm run make` to build the application.
-
-## FAQ
-
-For FAQ information, view the [FAQ document](https://github.com/chaiNNer-org/chaiNNer/wiki/07--FAQ).
-
-## Documentation
-
-For in-depth documentation covering various aspects of ChaiNNer, including CLI usage, data representation, and a contributor's guide, kindly refer to our [ChaiNNer Wiki](https://github.com/chaiNNer-org/chaiNNer/wiki).
-
-
+[upstream]: https://github.com/chaiNNer-org/chaiNNer
+[egui]: https://github.com/emilk/egui

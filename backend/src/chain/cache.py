@@ -151,6 +151,10 @@ class OutputCache(Generic[T]):
         self.__static.clear()
         self.__counted.clear()
 
+    def static_items(self) -> dict[NodeId, T]:
+        """The statically cached values of this cache (not of its parent)."""
+        return dict(self.__static)
+
     def get_hits_to_live(self, node_id: NodeId) -> int | None:
         counted = self.__counted.get(node_id, None)
         if counted is not None:

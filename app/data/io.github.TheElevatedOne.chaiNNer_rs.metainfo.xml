@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.TheElevatedOne.chaiNNer_rs</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>chaiNNer-rs</name>
+  <summary>Node-based image processing and AI upscaling</summary>
+  <description>
+    <p>
+      chaiNNer-rs is a native, cross-platform front-end for chaiNNer's Python backend. Build image
+      processing chains from nodes: load, upscale with AI models (PyTorch, ONNX, NCNN), adjust, convert
+      and save images, one at a time or in batches.
+    </p>
+    <p>
+      The node editor is drawn on the GPU in chaiNNer's own style, opens chains from every chaiNNer
+      version, and runs AI models on Nvidia, AMD (ROCm on Linux) and Intel GPUs.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.TheElevatedOne.chaiNNer_rs.desktop</launchable>
+  <url type="homepage">https://github.com/TheElevatedOne/chaiNNer-rs</url>
+  <url type="bugtracker">https://github.com/TheElevatedOne/chaiNNer-rs/issues</url>
+  <developer id="io.github.theelevatedone">
+    <name>TheElevatedOne</name>
+  </developer>
+  <provides>
+    <binary>chainner-rs</binary>
+    <mediatype>application/x-chainner-chain</mediatype>
+  </provides>
+  <categories>
+    <category>Graphics</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-07"/>
+  </releases>
+</component>

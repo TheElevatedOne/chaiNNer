@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import faulthandler
+import signal
 import gc
 import importlib
 import logging
@@ -671,6 +673,9 @@ async def after_server_start(sanic_app: Sanic, loop: asyncio.AbstractEventLoop):
 
 
 def main():
+    # `kill -USR1 <pid>` writes the stacks of all threads to the log (hangs)
+    if hasattr(signal, "SIGUSR1"):
+        faulthandler.register(signal.SIGUSR1, all_threads=True)
     config = AppContext.get(app).config
     app.run(port=config.port, single_process=True)
     if exit_code != 0:

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import faulthandler
+import signal
 import logging
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -28,7 +30,7 @@ from dependencies.store import (
     uninstall_dependencies,
 )
 from events import EventQueue
-from gpu import nvidia
+from gpu import gpus
 
 # Logger will be initialized when AppContext is created
 # For now, use a fallback logger
@@ -190,11 +192,15 @@ async def system_usage(_request: Request):
     mem_usage = psutil.virtual_memory().percent
     stats_list.append(SystemStat("CPU", cpu_usage))
     stats_list.append(SystemStat("RAM", mem_usage))
-    for device in nvidia.devices:
-        usage = device.get_current_vram_usage()
+    devices = [
+        (d, u)
+        for d in gpus.devices
+        if (u := d.get_current_vram_usage()).total > 0
+    ]
+    for i, (_device, usage) in enumerate(devices):
         stats_list.append(
             SystemStat(
-                f"VRAM {device.index}" if len(nvidia.devices) > 1 else "VRAM",
+                f"VRAM {i}" if len(devices) > 1 else "VRAM",
                 usage.used / usage.total * 100,
             )
         )
@@ -549,6 +555,9 @@ async def after_server_start(sanic_app: Sanic, loop: asyncio.AbstractEventLoop):
 
 
 def main():
+    # `kill -USR1 <pid>` writes the stacks of all threads to the log (hangs)
+    if hasattr(signal, "SIGUSR1"):
+        faulthandler.register(signal.SIGUSR1, all_threads=True)
     config = AppContext.get(app).config
     app.run(port=config.port, single_process=True)
 

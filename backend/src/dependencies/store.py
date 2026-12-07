@@ -92,6 +92,8 @@ class DependencyInfo:
     from_file: str | None = None
     extra_index_url: str | None = None
     size_estimate: int | float | None = None
+    # install exactly this version, even if a newer one is installed
+    exact: bool = False
 
 
 def pin(dependency: DependencyInfo) -> str:
@@ -129,9 +131,16 @@ def filter_necessary_to_install(dependencies: Iterable[DependencyInfo]):
         if version:
             installed_version = coerce_semver(version)
             dep_version = coerce_semver(dependency.version)
-            if installed_version < dep_version:
+            # local version = build variant (torch 2.7.0+cu128 vs +rocm6.3 vs +cpu)
+            dep_local = dependency.version.partition("+")[2]
+            installed_local = version.partition("+")[2]
+            if (
+                installed_version < dep_version
+                or (dependency.exact and installed_version != dep_version)
+                or (dep_local and dep_local != installed_local)
+            ):
                 dependencies_to_install.append(dependency)
-        elif not version:
+        else:
             dependencies_to_install.append(dependency)
     return dependencies_to_install
 
@@ -162,8 +171,8 @@ def install_dependencies_sync(
     }
 
     extra_index_args = []
-    if len(extra_index_urls) > 0:
-        extra_index_args.extend(["--extra-index-url", ",".join(extra_index_urls)])
+    for url in sorted(extra_index_urls):
+        extra_index_args.extend(["--extra-index-url", url])
 
     try:
         exit_code = subprocess.check_call(
@@ -236,8 +245,8 @@ async def install_dependencies(
     }
 
     extra_index_args = []
-    if len(extra_index_urls) > 0:
-        extra_index_args.extend(["--extra-index-url", ",".join(extra_index_urls)])
+    for url in sorted(extra_index_urls):
+        extra_index_args.extend(["--extra-index-url", url])
 
     def get_progress_amount():
         transitive_progress = 1 - 1 / (2**transitive_deps_counter)

@@ -29,6 +29,7 @@ from api import (
     NodeId,
     OutputId,
     SettingsParser,
+    set_parallel_workers,
     registry,
 )
 from chain.cache import CacheStrategy, OutputCache, StaticCaching, get_cache_strategies
@@ -805,8 +806,21 @@ class Executor:
 
         total_stopiters = 0
         deferred_errors: list[str] = []
+        workers, separate_models = self.__parallel_settings()
+        if workers > 1:
+            deferred_errors = await self.__iterate_parallel(
+                generator_nodes,
+                generator_suppliers,
+                output_nodes,
+                collectors,
+                all_iterated_nodes,
+                iter_timers,
+                expected_lengths,
+                workers,
+                separate_models,
+            )
         # iterate
-        while True:
+        while workers <= 1:
             generator_output = None
             try:
                 # iterate each iterator
@@ -910,6 +924,248 @@ class Executor:
         if len(deferred_errors) > 0:
             error_string = "- " + "\n- ".join(deferred_errors)
             raise Exception(f"Errors occurred during iteration:\n{error_string}")
+
+    def __parallel_settings(self) -> tuple[int, bool]:
+        settings = self.options.get_package_settings("chaiNNer_standard")
+        raw = settings.get_raw("parallel_workers", 1)
+        try:
+            workers = round(float(raw))  # type: ignore
+        except (TypeError, ValueError):
+            workers = 1
+        separate = settings.get_bool("parallel_separate_models", True)
+        return max(1, min(64, workers)), separate
+
+    def __make_worker(
+        self,
+        pool: ThreadPoolExecutor,
+        parent: OutputCache[NodeOutput] | None,
+        iterated: set[NodeId],
+    ) -> Executor:
+        """
+        A sub-executor for one parallel worker: own cache (and so its own copies of
+        models etc. unless they come from `parent`), shared progress and events.
+        """
+        worker = Executor(
+            self.id,
+            self.chain,
+            self.send_broadcast_data,
+            self.options,
+            self.loop,
+            self.queue,
+            pool,
+            self._storage_dir,
+            parent_cache=parent,
+        )
+        worker.progress = self.progress
+        # values outside the batch stay for the whole run of the worker
+        worker.cache_strategy = {
+            node_id: strategy if node_id in iterated else StaticCaching
+            for node_id, strategy in self.cache_strategy.items()
+        }
+        return worker
+
+    async def _finish_worker(self) -> None:
+        for context in self.__context_cache.values():
+            for fn in context.chain_cleanup_fns:
+                try:
+                    fn()
+                except Exception as e:
+                    logger.error("Error running cleanup function: %s", e)
+        tasks = self.__broadcast_tasks
+        self.__broadcast_tasks = []
+        for task in tasks:
+            await task
+        self.node_cache.clear()
+
+    async def __iterate_parallel(
+        self,
+        generator_nodes: list[GeneratorNode],
+        generator_suppliers: dict[NodeId, typing.Iterator[Output | Exception]],
+        output_nodes: set[FunctionNode],
+        collectors: list[tuple[Collector, _Timer, CollectorNode]],
+        all_iterated_nodes: set[NodeId],
+        iter_timers: dict[NodeId, _IterationTimer],
+        expected_lengths: dict[NodeId, int],
+        workers: int,
+        separate_models: bool,
+    ) -> list[str]:
+        """
+        Parallel batch mode: `workers` sub-executors take the next item of the
+        generators and run the iterated part of the chain at the same time.
+        Collectors still get the items in their original order.
+        """
+        logger.info(
+            "Parallel batch: %d workers (%s model instances)",
+            workers,
+            "separate" if separate_models else "shared",
+        )
+        fail_fast = False
+        for node in generator_nodes:
+            generator_output = await self.process_generator_node(node)
+            fail_fast = fail_fast or generator_output.generator.fail_fast
+
+        # lazy inputs are evaluated in the pool while their node waits in it, so
+        # every worker may need one thread per node of the chain (threads are
+        # only started when needed)
+        pool = ThreadPoolExecutor(
+            max_workers=workers * (len(self.chain.nodes) + 1),
+            thread_name_prefix="chainner-batch",
+        )
+        pull_lock = asyncio.Lock()
+        state = {"next": 0, "collect": 0, "exhausted": False}
+        pending: dict[int, list[list[object]] | None] = {}
+        deferred_errors: list[str] = []
+        set_parallel_workers(workers)
+
+        def pull() -> list[object]:
+            values: list[object] = []
+            for node in generator_nodes:
+                try:
+                    values.append(next(generator_suppliers[node.id]))
+                except StopIteration:
+                    values.append(StopIteration)
+            return values
+
+        def flush_collectors():
+            while state["collect"] in pending:
+                inputs = pending.pop(state["collect"])
+                state["collect"] += 1
+                if inputs is None:
+                    continue
+                for (collector, timer, collector_node), iterate_inputs in zip(
+                    collectors, inputs
+                ):
+                    with timer.run():
+                        run_collector_iterate(collector_node, iterate_inputs, collector)
+
+        def item_done():
+            for node in generator_nodes:
+                iter_times = iter_timers[node.id]
+                iter_times.add()
+                iterations = iter_times.iterations
+                self.__send_node_progress(
+                    node,
+                    iter_times.times,
+                    iterations,
+                    max(expected_lengths[node.id], iterations),
+                )
+
+        async def run_item(worker: Executor, values: list[object]) -> list[list[object]]:
+            for node, value in zip(generator_nodes, values):
+                if isinstance(value, Exception):
+                    raise value
+                generator_output = await self.process_generator_node(node)
+                iter_output = RegularOutput(
+                    self.__generator_fill_partial_output(
+                        node, generator_output.partial_output, value
+                    )
+                )
+                worker.node_cache.set(node.id, iter_output, StaticCaching)
+                await worker._Executor__send_node_broadcast(node, iter_output.output)  # type: ignore
+            for output_node in output_nodes:
+                await worker.process_regular_node(output_node)
+            inputs: list[list[object]] = []
+            for _collector, _timer, collector_node in collectors:
+                inputs.append(
+                    await worker._Executor__gather_collector_inputs(collector_node)  # type: ignore
+                )
+            return inputs
+
+        async def worker_loop(worker: Executor, first: tuple[int, list[object]] | None):
+            item = first
+            while True:
+                await self.progress.suspend()
+                if item is None:
+                    async with pull_lock:
+                        if state["exhausted"]:
+                            return
+                        values = await self.loop.run_in_executor(pool, pull)
+                        if any(v is StopIteration for v in values):
+                            state["exhausted"] = True
+                            return
+                        item = (state["next"], values)
+                        state["next"] += 1
+                index, values = item
+                item = None
+                try:
+                    pending[index] = await run_item(worker, values)
+                except Aborted:
+                    raise
+                except Exception as e:
+                    if fail_fast:
+                        raise
+                    deferred_errors.append(str(e))
+                    pending[index] = None
+                finally:
+                    worker.node_cache.delete_many(all_iterated_nodes)
+                await self.progress.suspend()
+                flush_collectors()
+                item_done()
+                await asyncio.sleep(0)
+
+        worker_executors: list[Executor] = []
+        tasks: list[asyncio.Task[None]] = []
+        try:
+            if separate_models:
+                parents: list[OutputCache[NodeOutput] | None] = [None] * workers
+                first_item = None
+            else:
+                # the first item runs alone; the models etc. it loaded are then
+                # shared by all workers
+                first_worker = self.__make_worker(pool, self.node_cache, all_iterated_nodes)
+                worker_executors.append(first_worker)
+                values = await self.loop.run_in_executor(pool, pull)
+                if any(v is StopIteration for v in values):
+                    return deferred_errors
+                state["next"] = 1
+                try:
+                    pending[0] = await run_item(first_worker, values)
+                except Aborted:
+                    raise
+                except Exception as e:
+                    if fail_fast:
+                        raise
+                    deferred_errors.append(str(e))
+                    pending[0] = None
+                finally:
+                    first_worker.node_cache.delete_many(all_iterated_nodes)
+                flush_collectors()
+                item_done()
+                shared = OutputCache(
+                    parent=self.node_cache,
+                    static_data=first_worker.node_cache.static_items(),
+                )
+                parents = [shared] * (workers - 1)
+                tasks.append(self.loop.create_task(worker_loop(first_worker, None)))
+                first_item = None
+
+            for parent in parents:
+                worker = self.__make_worker(pool, parent, all_iterated_nodes)
+                worker_executors.append(worker)
+                tasks.append(self.loop.create_task(worker_loop(worker, first_item)))
+
+            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_EXCEPTION)
+            for task in done:
+                exc = task.exception()
+                if exc is not None:
+                    raise exc
+            await asyncio.gather(*tasks)
+        finally:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            for task in tasks:
+                try:
+                    await task
+                except BaseException:
+                    pass
+            for worker in worker_executors:
+                await worker._finish_worker()
+            pool.shutdown(wait=False, cancel_futures=True)
+            set_parallel_workers(1)
+            gc.collect()
+
+        return deferred_errors
 
     async def __process_nodes(self):
         self.__send_chain_start()

@@ -1,4 +1,4 @@
-from api import KB, MB, Dependency, add_package
+from api import KB, MB, Dependency, NumberSetting, ToggleSetting, add_package
 from logger import logger
 
 package = add_package(
@@ -87,6 +87,34 @@ package = add_package(
             size_estimate=2.0 * MB,
         ),
     ],
+)
+
+package.add_setting(
+    NumberSetting(
+        label="Parallel batch workers",
+        key="parallel_workers",
+        description=(
+            "How many items of a batch (Load Images, Load Video, ...) are processed at"
+            " the same time. 1 processes them one after another. More workers use more"
+            " RAM/VRAM; with AI models every worker can load its own model copy."
+        ),
+        default=1,
+        min=1,
+        max=64,
+    )
+)
+
+package.add_setting(
+    ToggleSetting(
+        label="Separate model instances per worker",
+        key="parallel_separate_models",
+        description=(
+            "Every parallel worker loads its own copy of models and other inputs that"
+            " are not part of the batch (faster, uses more VRAM). Off: all workers"
+            " share one copy."
+        ),
+        default=True,
+    )
 )
 
 

@@ -1,0 +1,11 @@
+#compdef chainner-rs
+
+_arguments -s \
+    '--backend[use an already running backend]:URL:_urls' \
+    '--profile[directory for settings and data]:directory:_files -/' \
+    '--screenshot[save the window as PNG and quit]:PNG file:_files -g "*.png"' \
+    '--run[with --screenshot: run the chain first]' \
+    '--self-test[run internal checks and exit]' \
+    '--version[print the version]' \
+    '(-h --help)'{-h,--help}'[show help]' \
+    '1:chain file:_files -g "*.chn"'

@@ -148,10 +148,24 @@ def tensor2np(
 
 def safe_cuda_cache_empty():
     """
-    Empties the CUDA cache if CUDA is available. Hopefully without causing any errors.
+    Empties the GPU memory cache (CUDA/ROCm or Intel XPU). Hopefully without causing any errors.
     """
     try:
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
+        xpu = getattr(torch, "xpu", None)
+        if xpu is not None and xpu.is_available():
+            xpu.empty_cache()
     except Exception:
         pass
+
+
+def gpu_mem_info(device: torch.device) -> tuple[int, int]:
+    """(free, total) memory of a CUDA/ROCm or XPU device."""
+    if device.type == "xpu":
+        xpu = torch.xpu  # type: ignore
+        if hasattr(xpu, "mem_get_info"):
+            return xpu.mem_get_info(device)
+        total = xpu.get_device_properties(device).total_memory
+        return total - xpu.memory_reserved(device), total
+    return torch.cuda.mem_get_info(device)  # type: ignore

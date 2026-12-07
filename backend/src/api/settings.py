@@ -38,6 +38,9 @@ class SettingsParser:
     def __init__(self, raw: SettingsJson) -> None:
         self.__settings = raw
 
+    def get_raw(self, key: str, default: object = None) -> object:
+        return self.__settings.get(key, default)
+
     def get_bool(self, key: str, default: bool) -> bool:
         value = self.__settings.get(key, default)
         if isinstance(value, bool):

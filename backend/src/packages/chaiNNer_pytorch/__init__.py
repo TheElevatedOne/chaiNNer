@@ -1,9 +1,9 @@
 import os
 
 from api import GB, KB, MB, Dependency, add_package
-from gpu import nvidia
+from gpu import gpus, nvidia
 from logger import logger
-from system import is_arm_mac
+from system import is_arm_mac, is_linux, is_windows
 
 general = "PyTorch uses .pth models to upscale images."
 
@@ -13,13 +13,29 @@ if is_arm_mac:
     inst_hint = f"{general} It is the most widely-used upscaling architecture."
 else:
     package_description = (
-        f"{general} and is fastest when CUDA is supported (Nvidia GPU). If CUDA is"
-        " unsupported, it will install with CPU support (which is very slow)."
+        f"{general} It runs on Nvidia GPUs (CUDA), AMD GPUs on Linux (ROCm) and"
+        " Intel Arc GPUs (XPU). Without a supported GPU it installs with CPU support"
+        " (which is very slow)."
     )
-    inst_hint = (
-        f"{general} It is the most widely-used upscaling architecture. However, it does"
-        " not support AMD GPUs."
-    )
+    inst_hint = f"{general} It is the most widely-used upscaling architecture."
+
+PYTORCH_INDEX = "https://download.pytorch.org/whl"
+# ROCm build of the PyTorch wheels (they bundle the ROCm runtime; only the
+# amdgpu kernel driver with /dev/kfd is needed)
+ROCM_VERSION = "rocm6.3"
+
+
+def pytorch_variant() -> tuple[str | None, str]:
+    """(local version suffix, wheel index) for this machine's GPU."""
+    if nvidia.is_available:
+        if nvidia.any_needs_legacy_cuda:
+            return "cu126", f"{PYTORCH_INDEX}/cu126"
+        return "cu128", f"{PYTORCH_INDEX}/cu128"
+    if is_linux and gpus.has_amd_compute:
+        return ROCM_VERSION, f"{PYTORCH_INDEX}/{ROCM_VERSION}"
+    if (is_linux or is_windows) and gpus.has_intel_arc:
+        return "xpu", f"{PYTORCH_INDEX}/xpu"
+    return None, f"{PYTORCH_INDEX}/cpu"
 
 
 def get_pytorch():
@@ -40,37 +56,32 @@ def get_pytorch():
                 auto_update=False,
             ),
         ]
-    else:
-        # Determine CUDA version based on GPU architecture
-        # Pascal (GTX 1000 series) and older need CUDA 12.6, newer cards use CUDA 12.8
-        if nvidia.is_available and nvidia.any_needs_legacy_cuda:
-            cuda_version = "cu126"
-            cuda_url = "https://download.pytorch.org/whl/cu126"
-        elif nvidia.is_available:
-            cuda_version = "cu128"
-            cuda_url = "https://download.pytorch.org/whl/cu128"
-        else:
-            cuda_version = None
-            cuda_url = "https://download.pytorch.org/whl/cpu"
 
-        return [
-            Dependency(
-                display_name="PyTorch",
-                pypi_name="torch",
-                version=f"2.7.0+{cuda_version}" if cuda_version else "2.7.0",
-                size_estimate=2 * GB if nvidia.is_available else 140 * MB,
-                extra_index_url=cuda_url,
-                auto_update=False,
-            ),
-            Dependency(
-                display_name="TorchVision",
-                pypi_name="torchvision",
-                version=f"0.22.0+{cuda_version}" if cuda_version else "0.22.0",
-                size_estimate=2 * MB if nvidia.is_available else 800 * KB,
-                extra_index_url=cuda_url,
-                auto_update=False,
-            ),
-        ]
+    variant, index = pytorch_variant()
+    torch_size = {
+        None: 140 * MB,
+        "cu126": 2 * GB,
+        "cu128": 2 * GB,
+        "xpu": 1.5 * GB,
+    }.get(variant, 4.5 * GB)  # ROCm wheels are the largest
+    return [
+        Dependency(
+            display_name="PyTorch",
+            pypi_name="torch",
+            version=f"2.7.0+{variant}" if variant else "2.7.0",
+            size_estimate=torch_size,
+            extra_index_url=index,
+            auto_update=False,
+        ),
+        Dependency(
+            display_name="TorchVision",
+            pypi_name="torchvision",
+            version=f"0.22.0+{variant}" if variant else "0.22.0",
+            size_estimate=2 * MB if variant else 800 * KB,
+            extra_index_url=index,
+            auto_update=False,
+        ),
+    ]
 
 
 package = add_package(

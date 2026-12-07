@@ -234,7 +234,8 @@ class WorkerServer:
         assert self._session is not None
         async with self._session.request(
             request.method,
-            f"/{request.route.path}",
+            f"/{request.route.path}"
+            + (f"?{request.query_string}" if request.query_string else ""),
             headers=request.headers,
             data=request.body,
             timeout=timeout,

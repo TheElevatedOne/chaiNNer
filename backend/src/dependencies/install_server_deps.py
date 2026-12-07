@@ -64,6 +64,13 @@ deps: list[DependencyInfo] = [
         version="1.1.0",
         from_file="tracerite-1.1.0-py3-none-any.whl",
     ),
+    # tracerite imports pkg_resources, which setuptools removed in 81 and which
+    # fresh Python 3.12+ environments don't ship at all
+    DependencyInfo(
+        package_name="setuptools",
+        version="80.9.0",
+        exact=True,
+    ),
     # Sanic's downstream deps that we want to pin anyway
     DependencyInfo(
         package_name="websockets",
