@@ -79,4 +79,16 @@ CASES = [
     ("fill_alpha_texture", "chainner:image:fill_alpha", {0: "img:rgba", 1: 1}),
     ("fill_alpha_color", "chainner:image:fill_alpha", {0: "img:rgba", 1: 2}),
     ("fill_alpha_nearest", "chainner:image:fill_alpha", {0: "img:rgba", 1: 3}),
+    # modification
+    ("flip_h", "chainner:image:flip", {0: "img:rgba", 1: 1}),
+    ("flip_both", "chainner:image:flip", {0: "img:gray", 1: -1}),
+    ("rotate_cubic_expand", "chainner:image:rotate", {0: "img:rgb", 1: 33.3, 2: 3, 3: 1, 4: -1}),
+    ("rotate_linear_rgba", "chainner:image:rotate", {0: "img:rgba", 1: -71, 2: 2, 3: 1, 4: 0}),
+    ("rotate_nearest_crop", "chainner:image:rotate", {0: "img:rgb", 1: 120, 2: 0, 3: 0, 4: 1}),
+    ("rotate_gray_cubic", "chainner:image:rotate", {0: "img:gray", 1: 15, 2: 3, 3: 0, 4: 0}),
+    ("rotate_90", "chainner:image:rotate", {0: "img:rgb", 1: 90, 2: 3, 3: 1, 4: -1}),
+    ("rotate_270_crop", "chainner:image:rotate", {0: "img:rgba", 1: 270, 2: 2, 3: 0, 4: -1}),
+    ("shift_rel", "chainner:image:shift", {0: "img:rgb", 1: 0, 2: 23, 3: -41, 6: 0}),
+    ("shift_abs_transparent", "chainner:image:shift", {0: "img:gray", 1: 1, 4: -12, 5: 9, 6: 1}),
+    ("shift_wrap", "chainner:image:shift", {0: "img:rgba", 1: 1, 4: 200, 5: -77, 6: 2}),
 ]

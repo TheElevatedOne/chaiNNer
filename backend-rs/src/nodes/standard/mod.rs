@@ -4,6 +4,7 @@ pub mod adjust;
 pub mod batch;
 pub mod channel;
 pub mod dimension;
+pub mod modification;
 pub mod io;
 pub mod utility;
 
@@ -14,6 +15,7 @@ pub fn register(r: &mut Registry) {
     batch::register(r);
     channel::register(r);
     dimension::register(r);
+    modification::register(r);
     io::register(r);
     utility::register(r);
 }
