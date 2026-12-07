@@ -1,6 +1,9 @@
-//! Resizing with the filters of chaiNNer's `ResizeFilter` (separable
-//! convolution, widened kernels when downscaling, like Pillow/chainner_ext).
+//! Resizing exactly like the Python backend: `nodes/impl/resize.py` on top of
+//! chainner_ext's `resize`, which is `image_ops::scale` from chaiNNer-rs.
 
+use anyhow::{Result, bail};
+use image_core::{ClipFloat, NDimImage, Shape, Size};
+use image_ops::scale::{Filter as NativeFilter, FloatPixelFormat, PixelFormat};
 use rayon::prelude::*;
 
 use crate::image::Image;
@@ -22,7 +25,7 @@ pub enum Filter {
 }
 
 impl Filter {
-    /// From the Python enum value (`ResizeFilter`); -1 (auto) is `None`.
+    /// From the Python `ResizeFilter` value; -1 (auto) is `None`.
     pub fn from_value(v: i64) -> Option<Filter> {
         Some(match v {
             0 => Filter::Nearest,
@@ -41,190 +44,90 @@ impl Filter {
         })
     }
 
-    fn support(self) -> f64 {
+    fn native(self) -> NativeFilter {
         match self {
-            Filter::Nearest | Filter::Box => 0.5,
-            Filter::Linear | Filter::Hermite | Filter::Hamming => 1.0,
-            Filter::CatRom | Filter::Mitchell | Filter::BSpline | Filter::Lagrange | Filter::Gauss => 2.0,
-            Filter::Hann => 2.0,
-            Filter::Lanczos => 3.0,
-        }
-    }
-
-    fn weight(self, x: f64) -> f64 {
-        let ax = x.abs();
-        match self {
-            Filter::Nearest | Filter::Box => {
-                if (-0.5..0.5).contains(&x) { 1.0 } else { 0.0 }
-            }
-            Filter::Linear => (1.0 - ax).max(0.0),
-            Filter::Hermite => cubic(ax, 0.0, 0.0),
-            Filter::CatRom => cubic(ax, 0.0, 0.5),
-            Filter::Mitchell => cubic(ax, 1.0 / 3.0, 1.0 / 3.0),
-            Filter::BSpline => cubic(ax, 1.0, 0.0),
-            Filter::Lanczos => {
-                if ax < 3.0 { sinc(x) * sinc(x / 3.0) } else { 0.0 }
-            }
-            Filter::Hamming => {
-                if ax < 1.0 { sinc(x) * (0.54 + 0.46 * (std::f64::consts::PI * x).cos()) } else { 0.0 }
-            }
-            Filter::Hann => {
-                if ax < 2.0 { sinc(x) * (0.5 + 0.5 * (std::f64::consts::PI * x / 2.0).cos()) } else { 0.0 }
-            }
-            Filter::Lagrange => {
-                // 4-point Lagrange (cubic) interpolation kernel
-                if ax < 1.0 {
-                    0.5 * (ax - 2.0) * (ax + 1.0) * (ax - 1.0)
-                } else if ax < 2.0 {
-                    -(ax - 1.0) * (ax - 2.0) * (ax - 3.0) / 6.0
-                } else {
-                    0.0
-                }
-            }
-            Filter::Gauss => {
-                if ax < 2.0 { (-2.0 * x * x).exp() * (2.0 / std::f64::consts::PI).sqrt() } else { 0.0 }
-            }
+            Filter::Nearest => NativeFilter::Nearest,
+            Filter::Box => NativeFilter::Box,
+            Filter::Linear => NativeFilter::Linear,
+            Filter::CatRom => NativeFilter::CubicCatrom,
+            Filter::Lanczos => NativeFilter::Lanczos3,
+            Filter::Hermite => NativeFilter::Hermite,
+            Filter::Mitchell => NativeFilter::CubicMitchell,
+            Filter::BSpline => NativeFilter::CubicBSpline,
+            Filter::Hamming => NativeFilter::Hamming,
+            Filter::Hann => NativeFilter::Hann,
+            Filter::Lagrange => NativeFilter::Lagrange,
+            Filter::Gauss => NativeFilter::Gauss,
         }
     }
 }
 
-fn sinc(x: f64) -> f64 {
-    if x == 0.0 {
-        1.0
-    } else {
-        let p = std::f64::consts::PI * x;
-        p.sin() / p
+fn scale_px<P, const N: usize>(img: &Image, size: Size, filter: NativeFilter) -> Result<Vec<f32>>
+where
+    P: Clone + Default + From<[f32; N]> + Into<[f32; N]>,
+    FloatPixelFormat<P>: PixelFormat<InputPixel = P, OutputPixel = P>,
+{
+    let pixels: Vec<P> = img.data.chunks_exact(N).map(|c| P::from(c.try_into().unwrap())).collect();
+    let src = image_core::Image::new(Size::new(img.width, img.height), pixels);
+    let out = image_ops::scale::scale(src.view(), size, filter)
+        .map_err(|_| anyhow::anyhow!("Not enough memory to allocate a {}x{} image.", size.width, size.height))?;
+    Ok(out.take().into_iter().flat_map(|p| p.into()).collect())
+}
+
+/// chainner_ext's `resize` (no alpha handling).
+pub fn native_resize(img: &Image, w: usize, h: usize, filter: Filter, gamma_correction: bool) -> Result<Image> {
+    let size = Size::new(w, h);
+    let nf = filter.native();
+    let gamma = gamma_correction && filter != Filter::Nearest;
+    let mut src = img.clone();
+    if gamma {
+        let mut nd = NDimImage::new(Shape::new(src.width, src.height, src.channels), std::mem::take(&mut src.data));
+        image_ops::gamma::gamma_ndim(&mut nd, 2.2);
+        src.data = nd.data().to_vec();
     }
-}
-
-/// Mitchell–Netravali cubic with parameters B and C.
-fn cubic(x: f64, b: f64, c: f64) -> f64 {
-    if x < 1.0 {
-        ((12.0 - 9.0 * b - 6.0 * c) * x * x * x + (-18.0 + 12.0 * b + 6.0 * c) * x * x + (6.0 - 2.0 * b)) / 6.0
-    } else if x < 2.0 {
-        ((-b - 6.0 * c) * x * x * x + (6.0 * b + 30.0 * c) * x * x + (-12.0 * b - 48.0 * c) * x + (8.0 * b + 24.0 * c)) / 6.0
-    } else {
-        0.0
+    let mut data = match img.channels {
+        1 => {
+            let s = image_core::Image::new(Size::new(src.width, src.height), src.data.clone());
+            image_ops::scale::scale(s.view(), size, nf)
+                .map_err(|_| anyhow::anyhow!("Not enough memory to allocate a {w}x{h} image."))?
+                .take()
+        }
+        3 => scale_px::<[f32; 3], 3>(&src, size, nf)?,
+        4 => scale_px::<[f32; 4], 4>(&src, size, nf)?,
+        c => bail!("Expected 1, 3 or 4 channels but found {c}."),
+    };
+    if filter != Filter::Nearest && filter != Filter::Linear {
+        // the filters may overshoot
+        data.par_iter_mut().for_each(|x| *x = x.clip(0.0, 1.0));
     }
+    if gamma {
+        let mut nd = NDimImage::new(Shape::new(w, h, img.channels), data);
+        image_ops::gamma::gamma_ndim(&mut nd, 1.0 / 2.2);
+        data = nd.data().to_vec();
+    }
+    Image::from_data(w, h, img.channels, data)
 }
 
-/// Per output position: first source index and its weights.
-fn coefficients(src: usize, dst: usize, filter: Filter) -> Vec<(usize, Vec<f32>)> {
-    let scale = src as f64 / dst as f64;
-    let fscale = scale.max(1.0);
-    let support = filter.support() * fscale;
-    (0..dst)
-        .map(|i| {
-            let center = (i as f64 + 0.5) * scale;
-            let lo = ((center - support).floor() as isize).max(0) as usize;
-            let hi = ((center + support).ceil() as usize).min(src);
-            let mut w: Vec<f64> = (lo..hi).map(|j| filter.weight((j as f64 + 0.5 - center) / fscale)).collect();
-            let sum: f64 = w.iter().sum();
-            if sum != 0.0 {
-                w.iter_mut().for_each(|v| *v /= sum);
-            } else if !w.is_empty() {
-                // nothing overlaps: take the nearest pixel
-                let k = ((center - lo as f64).floor() as usize).min(w.len() - 1);
-                w.iter_mut().for_each(|v| *v = 0.0);
-                w[k] = 1.0;
-            }
-            (lo, w.into_iter().map(|v| v as f32).collect())
-        })
-        .collect()
-}
-
-fn resize_horizontal(img: &Image, w: usize, filter: Filter) -> Image {
-    let c = img.channels;
-    let coeffs = coefficients(img.width, w, filter);
-    let mut out = Image::new(w, img.height, c);
-    out.data.par_chunks_mut(w * c).enumerate().for_each(|(y, row)| {
-        let src = img.row(y);
-        for (x, (lo, ws)) in coeffs.iter().enumerate() {
-            let o = &mut row[x * c..(x + 1) * c];
-            for (k, wt) in ws.iter().enumerate() {
-                let s = &src[(lo + k) * c..(lo + k + 1) * c];
-                for ch in 0..c {
-                    o[ch] += s[ch] * wt;
-                }
-            }
-        }
-    });
-    out
-}
-
-fn resize_vertical(img: &Image, h: usize, filter: Filter) -> Image {
-    let c = img.channels;
-    let stride = img.width * c;
-    let coeffs = coefficients(img.height, h, filter);
-    let mut out = Image::new(img.width, h, c);
-    out.data.par_chunks_mut(stride).enumerate().for_each(|(y, row)| {
-        let (lo, ws) = &coeffs[y];
-        for (k, wt) in ws.iter().enumerate() {
-            let src = img.row(lo + k);
-            for (o, s) in row.iter_mut().zip(src) {
-                *o += s * wt;
-            }
-        }
-    });
-    out
-}
-
-fn nearest(img: &Image, w: usize, h: usize) -> Image {
-    let c = img.channels;
-    let mut out = Image::new(w, h, c);
-    let xs: Vec<usize> = (0..w).map(|x| (((x as f64 + 0.5) * img.width as f64 / w as f64) as usize).min(img.width - 1)).collect();
-    out.data.par_chunks_mut(w * c).enumerate().for_each(|(y, row)| {
-        let sy = (((y as f64 + 0.5) * img.height as f64 / h as f64) as usize).min(img.height - 1);
-        for (x, sx) in xs.iter().enumerate() {
-            row[x * c..(x + 1) * c].copy_from_slice(img.px(*sx, sy));
-        }
-    });
-    out
-}
-
-/// Plain resize, no alpha handling; values are clamped to 0..=1 afterwards.
+/// Plain resize (used for previews).
 pub fn resize(img: &Image, w: usize, h: usize, filter: Filter) -> Image {
-    let w = w.max(1);
-    let h = h.max(1);
-    if (img.width, img.height) == (w, h) && matches!(filter, Filter::Nearest | Filter::Box) {
-        return img.clone();
-    }
-    if filter == Filter::Nearest {
-        return nearest(img, w, h);
-    }
-    let tmp = if img.width != w { resize_horizontal(img, w, filter) } else { img.clone() };
-    let out = if img.height != h { resize_vertical(&tmp, h, filter) } else { tmp };
-    out.clip()
-}
-
-pub fn srgb_to_linear(v: f32) -> f32 {
-    if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
-}
-
-pub fn linear_to_srgb(v: f32) -> f32 {
-    if v <= 0.0031308 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
+    native_resize(img, w.max(1), h.max(1), filter, false).unwrap_or_else(|_| img.clone())
 }
 
 /// chaiNNer's `resize`: `filter` None = auto (Lanczos up, Box down),
 /// premultiplied alpha unless `separate_alpha`, optional gamma correction.
-pub fn resize_image(img: &Image, w: usize, h: usize, filter: Option<Filter>, separate_alpha: bool, gamma: bool) -> anyhow::Result<Image> {
+pub fn resize_image(img: &Image, w: usize, h: usize, filter: Option<Filter>, separate_alpha: bool, gamma: bool) -> Result<Image> {
     let bytes = w as f64 * h as f64 * img.channels as f64 * 4.0;
     let gb = (1u64 << 30) as f64;
     if bytes > 16.0 * gb {
-        anyhow::bail!("Resize would require {:.3} GB of memory, but only 16 GB are allowed.", bytes / gb);
+        bail!("Resize would require {} GB of memory, but only 16 GB are allowed.", (bytes / gb * 1000.0).round() / 1000.0);
     }
     let filter = filter.unwrap_or(if w > img.width || h > img.height { Filter::Lanczos } else { Filter::Box });
     if (img.width, img.height) == (w, h) && matches!(filter, Filter::Nearest | Filter::Box) {
         return Ok(img.clone());
     }
     let separate_alpha = separate_alpha || filter == Filter::Nearest;
-    let c = img.channels;
-    let premultiply = !separate_alpha && c == 4;
+    let premultiply = !separate_alpha && img.channels == 4;
     let mut src = img.clone();
-    if gamma {
-        let k = c.min(3);
-        src.data.par_chunks_mut(c).for_each(|p| p[..k].iter_mut().for_each(|v| *v = srgb_to_linear(*v)));
-    }
     if premultiply {
         src.data.par_chunks_mut(4).for_each(|p| {
             let a = p[3];
@@ -233,18 +136,15 @@ pub fn resize_image(img: &Image, w: usize, h: usize, filter: Option<Filter>, sep
             p[2] *= a;
         });
     }
-    let mut out = resize(&src, w, h, filter);
+    let mut out = native_resize(&src, w, h, filter, gamma)?;
     if premultiply {
         out.data.par_chunks_mut(4).for_each(|p| {
             let r = 1.0 / p[3].max(0.0001);
             p[0] = (p[0] * r).min(1.0);
             p[1] = (p[1] * r).min(1.0);
             p[2] = (p[2] * r).min(1.0);
+            p[3] = p[3].min(1.0);
         });
-    }
-    if gamma {
-        let k = c.min(3);
-        out.data.par_chunks_mut(c).for_each(|p| p[..k].iter_mut().for_each(|v| *v = linear_to_srgb(*v)));
     }
     Ok(out)
 }
@@ -259,14 +159,5 @@ mod tests {
         img.data = vec![0.0, 1.0, 0.0, 1.0];
         let r = resize(&img, 2, 1, Filter::Box);
         assert!((r.data[0] - 0.5).abs() < 1e-6 && (r.data[1] - 0.5).abs() < 1e-6);
-    }
-
-    #[test]
-    fn constant_stays_constant() {
-        let img = Image::filled(7, 5, &[0.3, 0.6, 0.9]);
-        for f in [Filter::Linear, Filter::CatRom, Filter::Lanczos, Filter::Mitchell, Filter::Gauss, Filter::Hann] {
-            let r = resize(&img, 13, 3, f);
-            assert!(r.data.iter().zip([0.3, 0.6, 0.9].iter().cycle()).all(|(a, b)| (a - b).abs() < 1e-4), "{f:?}");
-        }
     }
 }

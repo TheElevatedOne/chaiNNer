@@ -637,6 +637,12 @@ fn enforce_outputs(schema: &NodeSchema, mut outputs: Vec<Value>) -> Result<Vec<V
     }
     for (o, v) in schema.outputs.iter().zip(outputs.iter_mut()) {
         if let Value::Image(img) = v {
+            // ImageOutput.enforce: normalize (clip) unless assume_normalized
+            if !schema.unclipped.contains(&o.id) && img.data.iter().any(|x| !(0.0..=1.0).contains(x)) {
+                *v = Value::image(img.clip());
+            }
+        }
+        if let Value::Image(img) = v {
             if img.width == 0 || img.height == 0 {
                 bail!(
                     "The output {} returned an empty image (w={} h={}). This is a bug in the implementation of the node.",

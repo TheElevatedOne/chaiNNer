@@ -65,6 +65,9 @@ pub struct NodeSchema {
     /// Inputs (ids) that are only evaluated when the node asks for them.
     #[serde(rename = "_lazy", default)]
     pub lazy: Vec<u32>,
+    /// Outputs (ids) whose images are not clipped to 0..1.
+    #[serde(rename = "_unclipped", default)]
+    pub unclipped: Vec<u32>,
 }
 
 impl NodeSchema {
@@ -138,6 +141,7 @@ impl Schema {
                 let mut n = n.clone();
                 n.remove("_package");
                 n.remove("_lazy");
+                n.remove("_unclipped");
                 Json::Object(n)
             })
             .collect();

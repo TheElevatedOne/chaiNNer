@@ -286,3 +286,29 @@ mod tests {
         assert_eq!(back.px(0, 0), &[1.0, 0.0, 0.0]);
     }
 }
+
+// ------------------------------------------------------------ chainner_ext interop
+
+impl Image {
+    pub fn to_ndim(&self) -> image_core::NDimImage {
+        image_core::NDimImage::new(image_core::Shape::new(self.width, self.height, self.channels), self.data.clone())
+    }
+
+    pub fn from_ndim(nd: &image_core::NDimImage) -> Image {
+        let s = nd.shape();
+        Image { width: s.width, height: s.height, channels: s.channels, data: nd.data().to_vec() }
+    }
+
+    /// Splits off the alpha channel of a 4-channel image.
+    pub fn split_alpha(&self) -> (Image, Option<Image>) {
+        if self.channels == 4 { (self.with_channels(3), Some(self.channel(3))) } else { (self.clone(), None) }
+    }
+
+    /// Adds an alpha channel back (`np.dstack`).
+    pub fn with_alpha(&self, alpha: Option<&Image>) -> Image {
+        match alpha {
+            Some(a) => Image::stack(&[self, a]).expect("same size"),
+            None => self.clone(),
+        }
+    }
+}

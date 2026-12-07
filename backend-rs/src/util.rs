@@ -10,3 +10,9 @@ pub fn js_number_string(n: f64) -> String {
 pub fn round_half_up(v: f64) -> f64 {
     (v + 0.5).floor()
 }
+
+/// Python's built-in `round` (half to even).
+pub fn round_half_even(v: f64) -> f64 {
+    let r = v.round();
+    if (v - v.trunc()).abs() == 0.5 { 2.0 * (v / 2.0).round() } else { r }
+}

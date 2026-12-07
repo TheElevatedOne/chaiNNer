@@ -169,6 +169,8 @@ for node, sub in api.registry.nodes.values():
             # not part of /nodes; the server strips it
             "_package": api.registry.get_package(node.schema_id).id,
             "_lazy": [i.id for i in node.inputs if getattr(i, "lazy", False)],
+            # image outputs that are NOT clipped to 0..1 by ImageOutput.enforce
+            "_unclipped": [o.id for o in node.outputs if getattr(o, "assume_normalized", True) is True],
         }
     )
 
