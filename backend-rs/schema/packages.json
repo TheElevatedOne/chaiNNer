@@ -1,0 +1,423 @@
+[
+ {
+  "id": "chaiNNer_standard",
+  "name": "chaiNNer_standard",
+  "description": "The standard set of nodes for chaiNNer.",
+  "icon": "BsQuestionCircleFill",
+  "color": "#777777",
+  "dependencies": [
+   {
+    "displayName": "Numpy",
+    "pypiName": "numpy",
+    "version": "1.24.4",
+    "sizeEstimate": 15728640,
+    "autoUpdate": true,
+    "findLink": null
+   },
+   {
+    "displayName": "OpenCV",
+    "pypiName": "opencv-python",
+    "version": "4.8.0.76",
+    "sizeEstimate": 31457280,
+    "autoUpdate": true,
+    "findLink": null
+   },
+   {
+    "displayName": "Pillow (PIL)",
+    "pypiName": "Pillow",
+    "version": "9.2.0",
+    "sizeEstimate": 3145728,
+    "autoUpdate": true,
+    "findLink": null
+   },
+   {
+    "displayName": "pillow-avif-plugin",
+    "pypiName": "pillow-avif-plugin",
+    "version": "1.4.3",
+    "sizeEstimate": 11534336,
+    "autoUpdate": true,
+    "findLink": null
+   },
+   {
+    "displayName": "FFMPEG",
+    "pypiName": "ffmpeg-python",
+    "version": "0.2.0",
+    "sizeEstimate": 25600,
+    "autoUpdate": true,
+    "findLink": null
+   },
+   {
+    "displayName": "Requests",
+    "pypiName": "requests",
+    "version": "2.28.2",
+    "sizeEstimate": 462848,
+    "autoUpdate": true,
+    "findLink": null
+   },
+   {
+    "displayName": "re2",
+    "pypiName": "google-re2",
+    "version": "1.0",
+    "sizeEstimate": 281600,
+    "autoUpdate": true,
+    "findLink": null
+   },
+   {
+    "displayName": "scipy",
+    "pypiName": "scipy",
+    "version": "1.9.3",
+    "sizeEstimate": 44040192,
+    "autoUpdate": true,
+    "findLink": null
+   },
+   {
+    "displayName": "Wildcard Match",
+    "pypiName": "wcmatch",
+    "version": "8.4.1",
+    "sizeEstimate": 39936,
+    "autoUpdate": true,
+    "findLink": null
+   },
+   {
+    "displayName": "Numba",
+    "pypiName": "numba",
+    "version": "0.57.1",
+    "sizeEstimate": 2621440,
+    "autoUpdate": true,
+    "findLink": null
+   },
+   {
+    "displayName": "PyMatting",
+    "pypiName": "PyMatting",
+    "version": "1.1.10",
+    "sizeEstimate": 53248,
+    "autoUpdate": true,
+    "findLink": null
+   },
+   {
+    "displayName": "ChaiNNer Extensions",
+    "pypiName": "chainner_ext",
+    "version": "0.3.10",
+    "sizeEstimate": 2097152,
+    "autoUpdate": true,
+    "findLink": null
+   }
+  ],
+  "features": [],
+  "settings": [
+   {
+    "label": "Parallel batch workers",
+    "key": "parallel_workers",
+    "description": "How many items of a batch (Load Images, Load Video, ...) are processed at the same time. 1 processes them one after another. More workers use more RAM/VRAM; with AI models every worker can load its own model copy.",
+    "min": 1,
+    "max": 64,
+    "default": 1,
+    "disabled": false,
+    "type": "number"
+   },
+   {
+    "label": "Separate model instances per worker",
+    "key": "parallel_separate_models",
+    "description": "Every parallel worker loads its own copy of models and other inputs that are not part of the batch (faster, uses more VRAM). Off: all workers share one copy.",
+    "default": true,
+    "disabled": false,
+    "type": "toggle"
+   }
+  ],
+  "disabled": false,
+  "disabledReason": null
+ },
+ {
+  "id": "chaiNNer_pytorch",
+  "name": "PyTorch",
+  "description": "PyTorch uses .pth models to upscale images. It runs on Nvidia GPUs (CUDA), AMD GPUs on Linux (ROCm) and Intel Arc GPUs (XPU). Without a supported GPU it installs with CPU support (which is very slow).",
+  "icon": "PyTorch",
+  "color": "#DD6B20",
+  "dependencies": [
+   {
+    "displayName": "PyTorch",
+    "pypiName": "torch",
+    "version": "2.7.0+rocm6.3",
+    "sizeEstimate": 4831838208,
+    "autoUpdate": false,
+    "findLink": "https://download.pytorch.org/whl/rocm6.3"
+   },
+   {
+    "displayName": "TorchVision",
+    "pypiName": "torchvision",
+    "version": "0.22.0+rocm6.3",
+    "sizeEstimate": 2097152,
+    "autoUpdate": false,
+    "findLink": "https://download.pytorch.org/whl/rocm6.3"
+   },
+   {
+    "displayName": "FaceXLib",
+    "pypiName": "facexlib",
+    "version": "0.3.0",
+    "sizeEstimate": 61030,
+    "autoUpdate": true,
+    "findLink": null
+   },
+   {
+    "displayName": "Einops",
+    "pypiName": "einops",
+    "version": "0.6.1",
+    "sizeEstimate": 43212,
+    "autoUpdate": true,
+    "findLink": null
+   },
+   {
+    "displayName": "safetensors",
+    "pypiName": "safetensors",
+    "version": "0.4.0",
+    "sizeEstimate": 1048576,
+    "autoUpdate": true,
+    "findLink": null
+   },
+   {
+    "displayName": "Spandrel",
+    "pypiName": "spandrel",
+    "version": "0.4.1",
+    "sizeEstimate": 270336,
+    "autoUpdate": true,
+    "findLink": null
+   },
+   {
+    "displayName": "Spandrel extra architectures",
+    "pypiName": "spandrel_extra_arches",
+    "version": "0.2.0",
+    "sizeEstimate": 84992,
+    "autoUpdate": true,
+    "findLink": null
+   }
+  ],
+  "features": [],
+  "settings": [
+   {
+    "label": "GPU",
+    "key": "gpu_index",
+    "description": "Which GPU to use for PyTorch. This is only relevant if you have multiple GPUs.",
+    "options": [],
+    "default": "0",
+    "disabled": false,
+    "type": "dropdown"
+   },
+   {
+    "label": "Use CPU Mode",
+    "key": "use_cpu",
+    "description": "Use CPU for PyTorch instead of GPU. This is much slower and not recommended.",
+    "default": false,
+    "disabled": false,
+    "type": "toggle"
+   },
+   {
+    "label": "Use FP16 Mode",
+    "key": "use_fp16",
+    "description": "Runs PyTorch in half-precision (FP16) mode for less VRAM usage. RTX, Radeon RX 5000+ and Arc GPUs also get a speedup. It falls back to full-precision (FP32) mode when CPU mode is selected.",
+    "default": false,
+    "disabled": false,
+    "type": "toggle"
+   },
+   {
+    "label": "Memory Budget Limit (GiB)",
+    "key": "budget_limit",
+    "description": "Maximum memory (VRAM if GPU, RAM if CPU) to use for PyTorch inference. 0 means no limit. Memory usage measurement is not completely accurate yet; you may need to significantly adjust this budget limit via trial-and-error if it's not having the effect you want.",
+    "min": 0,
+    "max": 1048576,
+    "default": 0,
+    "disabled": false,
+    "type": "number"
+   }
+  ],
+  "disabled": false,
+  "disabledReason": null
+ },
+ {
+  "id": "chaiNNer_ncnn",
+  "name": "NCNN",
+  "description": "NCNN uses .bin/.param models to upscale images. Models can be converted from PyTorch to NCNN, which requires ONNX to be installed as well.\n\nNCNN utilizes Vulkan for GPU acceleration, meaning it supports any modern GPU. However, in some cases GPU upscaling may fail, due to NCNN on Vulkan being experimental.",
+  "icon": "NCNN",
+  "color": "#ED64A6",
+  "dependencies": [
+   {
+    "displayName": "NCNN",
+    "pypiName": "ncnn-vulkan",
+    "version": "2023.6.18",
+    "sizeEstimate": 4194304,
+    "autoUpdate": true,
+    "findLink": null
+   }
+  ],
+  "features": [],
+  "settings": [
+   {
+    "label": "GPU",
+    "key": "gpu_index",
+    "description": "Which GPU to use for NCNN. This is only relevant if you have multiple GPUs.",
+    "options": [],
+    "default": "0",
+    "disabled": false,
+    "type": "dropdown"
+   },
+   {
+    "label": "Memory Budget Limit (GiB)",
+    "key": "budget_limit",
+    "description": "Maximum memory to use for NCNN inference. 0 means no limit. Memory usage measurement is not completely accurate yet; you may need to significantly adjust this budget limit via trial-and-error if it's not having the effect you want.",
+    "min": 0,
+    "max": 1048576,
+    "default": 0,
+    "disabled": false,
+    "type": "number"
+   }
+  ],
+  "disabled": false,
+  "disabledReason": null
+ },
+ {
+  "id": "chaiNNer_onnx",
+  "name": "ONNX",
+  "description": "ONNX uses .onnx models to upscale images. It also helps to convert between PyTorch and NCNN. It uses CUDA on Nvidia GPUs and DirectML on any GPU on Windows (AMD, Intel, Nvidia). On Linux with an AMD GPU it runs on the CPU unless an onnxruntime build with ROCm/MIGraphX is installed; use NCNN (Vulkan) or PyTorch (ROCm) for AMD GPU acceleration there. If TensorRT is installed on the system, it can also be configured to use that.",
+  "icon": "ONNX",
+  "color": "#63B3ED",
+  "dependencies": [
+   {
+    "displayName": "ONNX",
+    "pypiName": "onnx",
+    "version": "1.16.0",
+    "sizeEstimate": 12582912,
+    "autoUpdate": true,
+    "findLink": null
+   },
+   {
+    "displayName": "ONNX Optimizer",
+    "pypiName": "onnxoptimizer",
+    "version": "0.3.13",
+    "sizeEstimate": 307200,
+    "autoUpdate": true,
+    "findLink": null
+   },
+   {
+    "displayName": "ONNX Runtime",
+    "pypiName": "onnxruntime",
+    "version": "1.17.1",
+    "sizeEstimate": 6291456,
+    "autoUpdate": true,
+    "findLink": null
+   },
+   {
+    "displayName": "Protobuf",
+    "pypiName": "protobuf",
+    "version": "4.24.2",
+    "sizeEstimate": 512000,
+    "autoUpdate": true,
+    "findLink": null
+   }
+  ],
+  "features": [],
+  "settings": [
+   {
+    "label": "GPU",
+    "key": "gpu_index",
+    "description": "Which GPU to use for ONNX. This is only relevant if you have multiple GPUs.",
+    "options": [],
+    "default": "0",
+    "disabled": false,
+    "type": "dropdown"
+   },
+   {
+    "label": "Execution Provider",
+    "key": "execution_provider",
+    "description": "What provider to use for ONNX.",
+    "options": [],
+    "default": "",
+    "disabled": false,
+    "type": "dropdown"
+   },
+   {
+    "label": "Cache TensorRT Engines",
+    "key": "onnx_tensorrt_cache",
+    "description": "Whether to cache the converted TensorRT engines. This can significantly speed up subsequent runs.",
+    "directory": "onnx_tensorrt_cache",
+    "default": "",
+    "disabled": true,
+    "type": "cache"
+   },
+   {
+    "label": "Use TensorRT FP16 Mode",
+    "key": "tensorrt_fp16_mode",
+    "description": "Runs TensorRT in half-precision (FP16) mode for less VRAM usage. RTX GPUs also get a speedup.",
+    "default": false,
+    "disabled": true,
+    "type": "toggle"
+   }
+  ],
+  "disabled": false,
+  "disabledReason": null
+ },
+ {
+  "id": "chaiNNer_tensorrt",
+  "name": "TensorRT",
+  "description": "TensorRT provides native NVIDIA TensorRT support for optimized GPU inference. It offers significant performance improvements over ONNX Runtime by using NVIDIA's proprietary optimization engine. Engines are built specifically for your GPU architecture for maximum performance.",
+  "icon": "BsNvidia",
+  "color": "#76B900",
+  "dependencies": [
+   {
+    "displayName": "TensorRT",
+    "pypiName": "tensorrt",
+    "version": "10.15.1.29",
+    "sizeEstimate": 1288490188,
+    "autoUpdate": false,
+    "findLink": null
+   },
+   {
+    "displayName": "CUDA Python",
+    "pypiName": "cuda-python",
+    "version": "13.1.1",
+    "sizeEstimate": 20971520,
+    "autoUpdate": true,
+    "findLink": null
+   }
+  ],
+  "features": [],
+  "settings": [
+   {
+    "label": "GPU",
+    "key": "gpu_index",
+    "description": "Which GPU to use for TensorRT. This is only relevant if you have multiple GPUs.",
+    "options": [],
+    "default": "0",
+    "disabled": false,
+    "type": "dropdown"
+   },
+   {
+    "label": "Timing Cache",
+    "key": "timing_cache",
+    "description": "Directory for TensorRT timing cache. Speeds up engine building for similar models.",
+    "directory": "tensorrt_timing_cache",
+    "default": "",
+    "disabled": false,
+    "type": "cache"
+   }
+  ],
+  "disabled": true,
+  "disabledReason": "TensorRT requires an NVIDIA GPU with CUDA support"
+ },
+ {
+  "id": "chaiNNer_external",
+  "name": "External",
+  "description": "Interact with an external Stable Diffusion API",
+  "icon": "BsQuestionCircleFill",
+  "color": "#777777",
+  "dependencies": [],
+  "features": [
+   {
+    "id": "webui",
+    "name": "AUTOMATIC1111/stable-diffusion-webui",
+    "description": "\nChaiNNer can connect to [AUTOMATIC1111's Stable Diffusion Web UI](https://github.com/AUTOMATIC1111/stable-diffusion-webui) to run Stable Diffusion nodes.\n\nIf you want to use the External Stable Diffusion nodes, run the Automatic1111 web UI with the `--api` flag, like so:\n\n```bash\n./webui.sh --api\n```\n\nTo manually set where chaiNNer looks for the API, use the `STABLE_DIFFUSION_PROTOCOL`, `STABLE_DIFFUSION_HOST`, and `STABLE_DIFFUSION_PORT` environment variables. By default, `127.0.0.1` will be the host. If not specified, chaiNNer will try to auto-detect the protocol and port.\n"
+   }
+  ],
+  "settings": [],
+  "disabled": false,
+  "disabledReason": null
+ }
+]

@@ -1,0 +1,103 @@
+//! chaiNNer's processing backend in Rust. Speaks the same HTTP/SSE API as the
+//! Python backend (`backend/src/run.py`), so the front-end works with either.
+
+mod broadcast;
+mod executor;
+mod gpu;
+mod image;
+mod node;
+mod nodes;
+mod ops;
+mod schema;
+mod server;
+mod util;
+mod value;
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+const HELP: &str = "\
+Usage: chainner-backend [PORT] [OPTIONS]
+
+chaiNNer's processing backend (Rust). Serves the same HTTP API as the Python
+backend on 127.0.0.1:PORT (default 8000).
+
+Options:
+  --storage-dir DIR   Directory for downloaded models and caches
+  --logs-dir DIR      Accepted for compatibility with run.py (logs go to stderr)
+  --list-missing      Print the nodes that are not implemented yet and exit
+  --version           Print the version
+  -h, --help          Show this help
+";
+
+fn main() -> anyhow::Result<()> {
+    let mut port: u16 = 8000;
+    let mut storage_dir: Option<PathBuf> = None;
+    let mut args = std::env::args().skip(1);
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "-h" | "--help" => {
+                print!("{HELP}");
+                return Ok(());
+            }
+            "--version" => {
+                println!("chainner-backend {}", env!("CARGO_PKG_VERSION"));
+                return Ok(());
+            }
+            "--list-missing" => {
+                let missing: Vec<&String> = schema::SCHEMA
+                    .raw_nodes
+                    .iter()
+                    .filter_map(|n| n["schemaId"].as_str())
+                    .filter(|id| node::implementation(id).is_none())
+                    .map(|id| &schema::SCHEMA.nodes[id].schema_id)
+                    .collect();
+                for id in &missing {
+                    println!("{id}");
+                }
+                eprintln!("{} of {} nodes implemented", schema::SCHEMA.nodes.len() - missing.len(), schema::SCHEMA.nodes.len());
+                return Ok(());
+            }
+            "--storage-dir" => storage_dir = args.next().map(PathBuf::from),
+            "--logs-dir" => {
+                args.next();
+            }
+            // flags of run.py without meaning here
+            "--close-after-start" | "--install-builtin-packages" | "--error-on-failed-node" | "--trace" => {}
+            p if p.parse::<u16>().is_ok() => port = p.parse().unwrap(),
+            other => anyhow::bail!("unknown argument {other}\n\n{HELP}"),
+        }
+    }
+    let storage_dir = storage_dir.unwrap_or_else(|| std::env::temp_dir().join("chaiNNer-backend"));
+    let _ = std::fs::create_dir_all(&storage_dir);
+
+    let (events, _) = tokio::sync::broadcast::channel(4096);
+    let (setup_events, _) = tokio::sync::broadcast::channel(64);
+    let state = Arc::new(server::AppState {
+        events,
+        setup_events,
+        running: Mutex::new(None),
+        storage_dir,
+        shutdown: tokio::sync::Notify::new(),
+        system: Mutex::new(sysinfo::System::new()),
+    });
+    // fail at start, not at the first request, if the schema is broken
+    let implemented = node::REGISTRY.map.len();
+    eprintln!("[INFO] chainner-backend {}: {} of {} nodes", env!("CARGO_PKG_VERSION"), implemented, schema::SCHEMA.nodes.len());
+
+    let rt = tokio::runtime::Runtime::new()?;
+    rt.block_on(async move {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
+        eprintln!("[INFO] Listening on http://127.0.0.1:{port}");
+        let st = state.clone();
+        axum::serve(listener, server::router(state))
+            .with_graceful_shutdown(async move {
+                tokio::select! {
+                    _ = st.shutdown.notified() => {}
+                    _ = tokio::signal::ctrl_c() => {}
+                }
+            })
+            .await?;
+        anyhow::Ok(())
+    })
+}
