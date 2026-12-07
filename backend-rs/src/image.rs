@@ -128,6 +128,56 @@ impl Image {
         Ok(out)
     }
 
+    /// `img[y:y+h, x:x+w]` (clipped to the image).
+    pub fn crop(&self, x: usize, y: usize, w: usize, h: usize) -> Image {
+        let x = x.min(self.width);
+        let y = y.min(self.height);
+        let w = w.min(self.width - x);
+        let h = h.min(self.height - y);
+        let c = self.channels;
+        let mut out = Image::new(w, h, c);
+        out.data.par_chunks_mut((w * c).max(1)).enumerate().for_each(|(r, row)| {
+            let src = self.row(y + r);
+            row.copy_from_slice(&src[x * c..(x + w) * c]);
+        });
+        out
+    }
+
+    /// `np.concatenate(images, axis=1)`.
+    pub fn hconcat(images: &[&Image]) -> Result<Image> {
+        let Some(first) = images.first() else { bail!("nothing to concatenate") };
+        let (h, c) = (first.height, first.channels);
+        if images.iter().any(|i| i.height != h || i.channels != c) {
+            bail!("all the input array dimensions except for the concatenation axis must match exactly");
+        }
+        let w: usize = images.iter().map(|i| i.width).sum();
+        let mut out = Image::new(w, h, c);
+        out.data.par_chunks_mut(w * c).enumerate().for_each(|(y, row)| {
+            let mut x = 0;
+            for img in images {
+                let r = img.row(y);
+                row[x..x + r.len()].copy_from_slice(r);
+                x += r.len();
+            }
+        });
+        Ok(out)
+    }
+
+    /// `np.concatenate(images, axis=0)`.
+    pub fn vconcat(images: &[&Image]) -> Result<Image> {
+        let Some(first) = images.first() else { bail!("nothing to concatenate") };
+        let (w, c) = (first.width, first.channels);
+        if images.iter().any(|i| i.width != w || i.channels != c) {
+            bail!("all the input array dimensions except for the concatenation axis must match exactly");
+        }
+        let h: usize = images.iter().map(|i| i.height).sum();
+        let mut data = Vec::with_capacity(w * h * c);
+        for img in images {
+            data.extend_from_slice(&img.data);
+        }
+        Ok(Image { width: w, height: h, channels: c, data })
+    }
+
     // ------------------------------------------------------------ 8/16 bit
 
     /// `to_uint8` with `normalized=True`: clip, ×255, round.

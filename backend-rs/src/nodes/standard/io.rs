@@ -54,6 +54,33 @@ fn view(_ctx: &Ctx, a: Args) -> Result<Vec<Value>> {
     out([Value::Image(a.image(0)?)])
 }
 
+/// TIFF via the `tiff` crate: grey/RGB/RGBA in 8, 16 or 32-bit float.
+pub fn write_tiff(img: &Image, path: &Path, depth: &str, compression: i64) -> Result<()> {
+    use tiff::encoder::{Compression, DeflateLevel, TiffEncoder, colortype as ct};
+    let mut rgb = img.clone();
+    rgb.swap_rb();
+    let file = BufWriter::new(File::create(path).with_context(|| format!("Could not write {}", path.display()))?);
+    let comp = match compression {
+        5 => Compression::Lzw,
+        8 => Compression::Deflate(DeflateLevel::Balanced),
+        _ => Compression::Uncompressed,
+    };
+    let mut enc = TiffEncoder::new(file)?.with_compression(comp);
+    let (w, h) = (img.width as u32, img.height as u32);
+    match (depth, img.channels) {
+        ("f32", 1) => enc.write_image::<ct::Gray32Float>(w, h, &rgb.data)?,
+        ("f32", 3) => enc.write_image::<ct::RGB32Float>(w, h, &rgb.data)?,
+        ("f32", _) => enc.write_image::<ct::RGBA32Float>(w, h, &rgb.data)?,
+        ("u16", 1) => enc.write_image::<ct::Gray16>(w, h, &rgb.to_u16())?,
+        ("u16", 3) => enc.write_image::<ct::RGB16>(w, h, &rgb.to_u16())?,
+        ("u16", _) => enc.write_image::<ct::RGBA16>(w, h, &rgb.to_u16())?,
+        (_, 1) => enc.write_image::<ct::Gray8>(w, h, &rgb.to_u8())?,
+        (_, 3) => enc.write_image::<ct::RGB8>(w, h, &rgb.to_u8())?,
+        (_, _) => enc.write_image::<ct::RGBA8>(w, h, &rgb.to_u8())?,
+    }
+    Ok(())
+}
+
 /// Python's `get_full_path`.
 fn full_path(base: &Path, relative: Option<&str>, name: &str, ext: &str) -> PathBuf {
     let mut dir = base.to_path_buf();
@@ -114,11 +141,12 @@ fn save_image(img: &Image, path: &Path, format: &str, a: &Args) -> Result<()> {
             };
             write(d, F::WebP)
         }
-        "tiff" => match a.choice(10)?.as_str() {
-            "u16" => write(img.to_dynamic_u16(), F::Tiff),
-            "f32" => write(img.to_dynamic_f32(), F::Tiff),
-            _ => write(img.to_dynamic_u8(), F::Tiff),
-        },
+        "tiff" => {
+            let depth = a.choice(10)?;
+            // compression only applies to integer TIFFs, like cv2
+            let compression = if depth == "f32" { 1 } else { a.i64(11)? };
+            write_tiff(img, path, &depth, compression)
+        }
         other => bail!("Saving .{other} images is not supported by this backend yet."),
     }
 }

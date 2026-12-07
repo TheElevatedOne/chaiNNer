@@ -1,0 +1,215 @@
+"""
+Compare the Rust backend with the Python backend node by node.
+
+Each case runs one node on both backends with the same inputs. Image outputs
+are saved as 16-bit PNG and compared pixel by pixel; number, text and
+other outputs are compared through the types the backends broadcast.
+
+usage: python parity.py PY_URL RS_URL WORKDIR [CASE_FILTER]
+  needs numpy + opencv in the Python running it (the backend's venv works).
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import threading
+import time
+import urllib.request
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+PY, RS, WORK = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+FILTER = sys.argv[4] if len(sys.argv) > 4 else ""
+SCHEMA = {n["schemaId"]: n for n in json.load(open(Path(__file__).parent.parent / "schema/nodes.json"))["nodes"]}
+
+# ------------------------------------------------------------------ test images
+
+
+def make_images() -> dict[str, Path]:
+    d = WORK / "in"
+    d.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(1)
+    h, w = 61, 83  # odd sizes catch rounding differences
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    grad = np.stack([x / w, y / h, (x + y) / (w + h)], axis=2)
+    noise = rng.random((h, w, 3), dtype=np.float32)
+    rgb = (0.7 * grad + 0.3 * noise).astype(np.float32)
+    alpha = (0.2 + 0.8 * (x / w)).astype(np.float32)[..., None]
+    imgs = {
+        "rgb": rgb,
+        "rgba": np.concatenate([rgb, alpha], axis=2),
+        "gray": rgb.mean(axis=2, keepdims=True),
+    }
+    paths = {}
+    for k, v in imgs.items():
+        p = d / f"{k}.png"
+        cv2.imwrite(str(p), (np.clip(v, 0, 1) * 65535).round().astype(np.uint16))
+        paths[k] = p
+    return paths
+
+
+# ------------------------------------------------------------------ running
+
+v = lambda x: {"type": "value", "value": x}  # noqa: E731
+e = lambda n, i: {"type": "edge", "id": n, "index": i}  # noqa: E731
+
+
+def defaults(sid: str, over: dict[int, object]) -> list[dict]:
+    """Inputs of a node by index; `over` maps input index to value or edge."""
+    out = []
+    for k, i in enumerate(SCHEMA[sid]["inputs"]):
+        if k in over:
+            o = over[k]
+            out.append(o if isinstance(o, dict) and o.get("type") in ("edge", "value") else v(o))
+        else:
+            out.append(v(i.get("def")))
+    return out
+
+
+def save_node(nid: str, src: str, index: int, out_dir: Path, name: str) -> dict:
+    # 16-bit PNG: OpenCV's float TIFF writer is lossy for RGB
+    over = {0: e(src, index), 1: str(out_dir), 2: None, 3: name, 4: "png"}
+    sid = "chainner:image:save"
+    for k, i in enumerate(SCHEMA[sid]["inputs"]):
+        if i["label"] == "Color Depth" and not any(o["value"] == "f32" for o in i.get("options", [])):
+            over[k] = "u16"
+    return {"id": nid, "schemaId": sid, "nodeType": "regularNode", "inputs": defaults(sid, over)}
+
+
+def run(url: str, data: list[dict]) -> tuple[dict, dict]:
+    """Runs a chain; returns (response, {node id: broadcast types})."""
+    types: dict[str, dict] = {}
+    stop = threading.Event()
+
+    def listen():
+        try:
+            with urllib.request.urlopen(url + "/sse", timeout=60) as r:
+                event = None
+                for raw in r:
+                    if stop.is_set():
+                        return
+                    line = raw.decode().rstrip("\n")
+                    if line.startswith("event:"):
+                        event = line[6:].strip()
+                    elif line.startswith("data:") and event == "node-broadcast":
+                        d = json.loads(line[5:])
+                        types[d["nodeId"]] = d["types"]
+        except Exception:
+            pass
+
+    t = threading.Thread(target=listen, daemon=True)
+    t.start()
+    time.sleep(0.2)
+    body = json.dumps({"data": data, "options": {}, "sendBroadcastData": True}).encode()
+    req = urllib.request.Request(url + "/run", body, {"Content-Type": "application/json"})
+    try:
+        resp = json.load(urllib.request.urlopen(req, timeout=300))
+    except urllib.error.HTTPError as err:
+        resp = json.load(err)
+    time.sleep(0.3)
+    stop.set()
+    return resp, types
+
+
+def case_chain(sid: str, inputs: dict[int, object], images: dict[str, Path], out_dir: Path, image_outputs=None) -> list[dict]:
+    """Load images for `img:<name>` inputs, run the node, save its image outputs."""
+    nodes = []
+    over = {}
+    for k, val in inputs.items():
+        if isinstance(val, str) and val.startswith("img:"):
+            lid = f"load_{k}"
+            nodes.append({"id": lid, "schemaId": "chainner:image:load", "nodeType": "regularNode",
+                          "inputs": [v(str(images[val[4:]]))]})
+            over[k] = e(lid, 0)
+        else:
+            over[k] = val
+    node = SCHEMA[sid]
+    nodes.append({"id": "node", "schemaId": sid, "nodeType": node["kind"], "inputs": defaults(sid, over)})
+    for k in image_outputs or []:
+        nodes.append(save_node(f"save_{k}", "node", k, out_dir, f"out{k}"))
+    return nodes
+
+
+def find_image_outputs(sid, inputs, images) -> list[int]:
+    """Output indexes that the Python backend reports as images."""
+    _, types = run(PY, case_chain(sid, inputs, images, WORK))
+    ids = {str(o["id"]): k for k, o in enumerate(SCHEMA[sid]["outputs"])}
+    return [ids[i] for i, t in types.get("node", {}).items() if isinstance(t, dict) and t.get("name") == "Image"]
+
+
+def compare(name: str, sid: str, inputs: dict[int, object], images, tol: float) -> bool:
+    res = {}
+    image_outputs = find_image_outputs(sid, inputs, images)
+    for label, url in (("py", PY), ("rs", RS)):
+        out = WORK / "out" / name / label
+        out.mkdir(parents=True, exist_ok=True)
+        for f in out.glob("*"):
+            f.unlink()
+        resp, types = run(url, case_chain(sid, inputs, images, out, image_outputs))
+        res[label] = (resp, types, out)
+    (pr, pt, po), (rr, rt, ro) = res["py"], res["rs"]
+    ok = True
+    msgs = []
+    if pr.get("type") != rr.get("type"):
+        ok = False
+        msgs.append(f"py={pr.get('type')} {pr.get('exception', '')[:120]} | rs={rr.get('type')} {rr.get('exception', '')[:120]}")
+    elif pr.get("type") == "error":
+        msgs.append("both error")
+    for f in sorted(po.glob("*.png")):
+        g = ro / f.name
+        a = cv2.imread(str(f), cv2.IMREAD_UNCHANGED)
+        if not g.exists():
+            ok = False
+            msgs.append(f"{f.name}: missing in rs")
+            continue
+        b = cv2.imread(str(g), cv2.IMREAD_UNCHANGED)
+        if a.shape != b.shape:
+            ok = False
+            msgs.append(f"{f.name}: shape py{a.shape} rs{b.shape}")
+            continue
+        d = np.abs(a.astype(np.float64) - b.astype(np.float64)) / (65535 if a.dtype == np.uint16 else 255)
+        mx, mean = float(d.max()), float(d.mean())
+        if mx > tol:
+            ok = False
+        msgs.append(f"{f.name}: max {mx:.2e} mean {mean:.2e}")
+    pnode, rnode = pt.get("node", {}), rt.get("node", {})
+    for k in sorted(set(pnode) | set(rnode)):
+        a, b = pnode.get(k), rnode.get(k)
+        if a is None or (isinstance(a, dict) and a.get("name") == "Image"):
+            continue
+        if a != b:
+            if isinstance(a, dict) and isinstance(b, dict) and a.get("type") == b.get("type") == "numeric-literal":
+                if abs(float(a["value"]) - float(b["value"])) <= 1e-9 * max(1, abs(float(a["value"]))):
+                    continue
+            ok = False
+            msgs.append(f"output {k}: py {json.dumps(a)[:80]} rs {json.dumps(b)[:80]}")
+    print(f"{'OK  ' if ok else 'FAIL'} {name}: " + "; ".join(msgs))
+    return ok
+
+
+def main():
+    sys.path.insert(0, str(Path(__file__).parent))
+    from parity_cases import CASES  # noqa: PLC0415
+
+    images = make_images()
+    failed = 0
+    total = 0
+    for name, sid, inputs, *rest in CASES:
+        if FILTER and FILTER not in name and FILTER not in sid:
+            continue
+        tol = rest[0] if rest else 2 / 65535
+        total += 1
+        try:
+            if not compare(name, sid, inputs, images, tol):
+                failed += 1
+        except Exception as err:
+            failed += 1
+            print(f"FAIL {name}: {err!r}")
+    print(f"{total - failed}/{total} cases match")
+
+
+if __name__ == "__main__":
+    main()
