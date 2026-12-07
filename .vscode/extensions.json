@@ -1,9 +1,0 @@
-{
-	"recommendations": [
-		"ms-python.vscode-pylance",
-		"streetsidesoftware.code-spell-checker",
-		"dbaeumer.vscode-eslint",
-		"charliermarsh.ruff",
-		"esbenp.prettier-vscode"
-	]
-}

@@ -2252,7 +2252,7 @@
     return nodes.filter((n) => targets.has(n.id));
   };
 
-  // src/common/migrations.ts
+  // app/tools/upstream/migrations.ts
   var import_semver = __toESM(require_semver2());
 
   // app/tools/shims/log.js
@@ -2263,7 +2263,7 @@
   }, log: () => {
   } };
 
-  // src/common/migrations-legacy.js
+  // app/tools/upstream/migrations-legacy.js
   var preAlpha = (data) => {
     const newData = { ...data };
     const newElements = newData.elements.map((element) => {
@@ -2641,7 +2641,7 @@
   var v5 = v35("v5", 80, sha1_default);
   var v5_default = v5;
 
-  // src/common/util.ts
+  // app/tools/upstream/util.ts
   var EMPTY_OBJECT = Object.freeze({});
   var assertNever = (value) => {
     throw new Error(`Unreachable code path. The value ${String(value)} is invalid.`);
@@ -2662,7 +2662,7 @@
   var stringifyTargetHandle = (handle) => `${handle.nodeId}-${handle.inputId}`;
   var deriveUniqueId = (input) => v5_default(input, "48f168a5-48dc-48b3-a7c7-2c3eedb08602");
 
-  // src/common/migrations.ts
+  // app/tools/upstream/migrations.ts
   var toV080 = (data) => {
     data.nodes.forEach((node) => {
       if (node.data.schemaId === "chainner:image:resize_factor") {

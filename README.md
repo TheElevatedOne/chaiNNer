@@ -2,7 +2,7 @@
 
 ![Static Badge](https://img.shields.io/badge/CLAUDE-VIBECODED?style=for-the-badge&logo=claude&label=VIBECODED&labelColor=%23333333&color=%23de7356)
 
-<p align="center"><img src="src/public/icons/png/256x256.png" alt="chaiNNer icon" width="128"></p>
+<p align="center"><img src="app/data/io.github.TheElevatedOne.chaiNNer_rs.png" alt="chaiNNer icon" width="128"></p>
 
 A node-based image processing and AI upscaling app for Linux, Windows and macOS. It is a fork of
 [chaiNNer][upstream] that replaces the Electron/TypeScript front-end with a native Rust one and keeps chaiNNer's
@@ -148,8 +148,7 @@ The integrated Python, installed packages and the backend's logs are in the data
   several package indexes correctly, pins setuptools below 81 (the backend needs `pkg_resources`), and the
   backend forwards query parameters to its worker.
 
-Not done yet: release builds, AUR packages and CI. The Electron front-end in `src/` is still in the tree as a
-reference and will be removed.
+Not done yet: release builds, AUR packages and CI for the Rust app.
 
 ## License
 
