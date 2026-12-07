@@ -52,7 +52,6 @@ fn broadcast_output(o: &OutputSchema, v: &Value) -> (Json, Json) {
             json!({"type": "named", "name": "Directory", "fields": {
                 "path": {"type": "string-literal", "value": p.to_string_lossy()}}}),
         ),
-        Value::Color(c) => (Json::Null, json!({"type": "named", "name": "Color", "fields": {"channels": c.channels()}})),
         Value::Opaque(o) => crate::nodes::broadcast_opaque(o.as_ref()),
         _ => (Json::Null, Json::Null),
     }

@@ -168,6 +168,7 @@ for node, sub in api.registry.nodes.values():
             "features": node.features,
             # not part of /nodes; the server strips it
             "_package": api.registry.get_package(node.schema_id).id,
+            "_lazy": [i.id for i in node.inputs if getattr(i, "lazy", False)],
         }
     )
 

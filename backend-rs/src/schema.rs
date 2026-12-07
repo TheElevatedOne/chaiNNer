@@ -62,6 +62,9 @@ pub struct NodeSchema {
     pub has_side_effects: bool,
     #[serde(rename = "_package")]
     pub package: String,
+    /// Inputs (ids) that are only evaluated when the node asks for them.
+    #[serde(rename = "_lazy", default)]
+    pub lazy: Vec<u32>,
 }
 
 impl NodeSchema {
@@ -134,6 +137,7 @@ impl Schema {
             .map(|n| {
                 let mut n = n.clone();
                 n.remove("_package");
+                n.remove("_lazy");
                 Json::Object(n)
             })
             .collect();

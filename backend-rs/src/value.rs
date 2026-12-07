@@ -79,6 +79,8 @@ pub enum Value {
     Image(Arc<Image>),
     Color(Color),
     Opaque(Arc<dyn Opaque>),
+    /// A lazy input that has not been evaluated (see `Ctx::input`).
+    Lazy,
 }
 
 impl Value {
@@ -106,6 +108,7 @@ impl Value {
             Value::Image(_) => "image",
             Value::Color(_) => "color",
             Value::Opaque(_) => "object",
+            Value::Lazy => "lazy value",
         }
     }
 
@@ -123,7 +126,7 @@ impl Value {
             Value::Path(p) => json!(p.to_string_lossy()),
             Value::Image(i) => json!({"type": "Image", "width": i.width, "height": i.height, "channels": i.channels}),
             Value::Color(c) => json!({"type": "Color", "channels": c.channels()}),
-            Value::Opaque(_) => Json::Null,
+            Value::Opaque(_) | Value::Lazy => Json::Null,
         }
     }
 }

@@ -77,7 +77,7 @@ fn save(ctx: &Ctx, a: Args) -> Result<Vec<Value>> {
     } else if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let img = a.image(0)?;
+    let img = ctx.image(&a, 0)?;
     ctx.check()?;
     save_image(&img, &path, &format, &a)?;
     out([])

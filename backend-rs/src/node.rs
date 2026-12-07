@@ -51,11 +51,30 @@ pub struct Ctx<'a> {
     pub control: &'a Control,
     pub storage_dir: &'a PathBuf,
     pub progress: &'a (dyn Fn(f64) + Sync),
+    /// Evaluates a lazy input of the running node (by input index).
+    pub resolve: &'a dyn Fn(usize) -> Result<Value>,
 }
 
 impl Ctx<'_> {
     pub fn check(&self) -> Result<()> {
         self.control.check()
+    }
+
+    /// Input `i`, evaluating it now if it is lazy.
+    pub fn input(&self, a: &Args, i: usize) -> Result<Value> {
+        match a.raw(i) {
+            Value::Lazy => (self.resolve)(i),
+            v => Ok(v.clone()),
+        }
+    }
+
+    /// Lazy image input `i`.
+    pub fn image(&self, a: &Args, i: usize) -> Result<std::sync::Arc<crate::image::Image>> {
+        match self.input(a, i)? {
+            Value::Image(img) => Ok(img),
+            Value::Color(c) => Ok(std::sync::Arc::new(c.to_image(1, 1))),
+            v => bail!("Input '{}' expected an image, got {}", a.labels.get(i).map(String::as_str).unwrap_or("?"), v.kind()),
+        }
     }
 
     pub fn aborted(&self) -> bool {

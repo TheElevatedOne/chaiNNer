@@ -1,6 +1,7 @@
 //! Runs a chain: a port of the Python backend's `process.py` (regular nodes,
 //! generators with their iterated sub-chains, collectors, events).
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -203,7 +204,7 @@ pub struct Executor {
     pub events: Events,
     pub storage_dir: PathBuf,
     pub send_broadcast: bool,
-    cache: HashMap<NodeId, Outputs>,
+    cache: RefCell<HashMap<NodeId, Outputs>>,
     execution_number: u64,
 }
 
@@ -216,7 +217,7 @@ impl Executor {
             events,
             storage_dir,
             send_broadcast,
-            cache: HashMap::new(),
+            cache: RefCell::new(HashMap::new()),
             execution_number: EXECUTION_NUMBER.fetch_add(1, Ordering::Relaxed) + 1,
         }
     }
@@ -225,7 +226,7 @@ impl Executor {
         (self.events)(event, data);
     }
 
-    pub fn run(&mut self) -> Result<()> {
+    pub fn run(&self) -> Result<()> {
         let nodes: Vec<&NodeId> = self.chain.order.iter().collect();
         self.emit("chain-start", json!({ "nodes": nodes }));
 
@@ -267,14 +268,14 @@ impl Executor {
                 self.process(&id)?;
             }
         }
-        self.cache.clear();
+        self.cache.borrow_mut().clear();
         Ok(())
     }
 
     /// The outputs of a regular node (computed once, then cached).
-    fn process(&mut self, id: &NodeId) -> Result<Outputs> {
-        if let Some(v) = self.cache.get(id) {
-            return Ok(v.clone());
+    fn process(&self, id: &NodeId) -> Result<Outputs> {
+        if let Some(v) = self.cache.borrow().get(id).cloned() {
+            return Ok(v);
         }
         let (schema, imp) = {
             let n = &self.chain.nodes[id];
@@ -298,7 +299,7 @@ impl Executor {
         let output = Arc::new(output);
         self.broadcast(id, &output, None);
         self.emit("node-finish", json!({ "nodeId": id, "executionTime": time }));
-        self.cache.insert(id.clone(), output.clone());
+        self.cache.borrow_mut().insert(id.clone(), output.clone());
         Ok(output)
     }
 
@@ -317,12 +318,13 @@ impl Executor {
         let progress = move |p: f64| {
             events("node-progress", json!({ "nodeId": node_id, "progress": p, "index": 0, "total": 0, "eta": 0 }));
         };
-        let ctx = Ctx { settings: &settings, control: &self.control, storage_dir: &self.storage_dir, progress: &progress };
+        let resolve = |i: usize| self.input_value(&node_id_owned(id), i);
+        let ctx = Ctx { settings: &settings, control: &self.control, storage_dir: &self.storage_dir, progress: &progress, resolve: &resolve };
         f(&ctx)
     }
 
     /// Input values of a node; `skip` are input indexes to leave as None.
-    fn gather_inputs(&mut self, id: &NodeId, skip: &HashSet<usize>) -> Result<Args> {
+    fn gather_inputs(&self, id: &NodeId, skip: &HashSet<usize>) -> Result<Args> {
         let inputs = self.chain.nodes[id].inputs.clone();
         let schema = self.chain.nodes[id].schema;
         let mut values = Vec::with_capacity(inputs.len());
@@ -331,17 +333,29 @@ impl Executor {
                 values.push(Value::None);
                 continue;
             }
-            let value = match input {
+            if schema.lazy.contains(&schema.inputs[index].id) {
+                values.push(Value::Lazy);
+                continue;
+            }
+            values.push(self.input_value(id, index)?);
+        }
+        Ok(Args::new(values, schema.labels()))
+    }
+
+    /// The (enforced) value of one input of a node.
+    fn input_value(&self, id: &NodeId, index: usize) -> Result<Value> {
+        let schema = self.chain.nodes[id].schema;
+        let input = self.chain.nodes[id].inputs[index].clone();
+        {
+            let value = match &input {
                 Input::Edge { node, output } => {
                     let outs = self.process(node)?;
                     outs.get(*output).cloned().unwrap_or(Value::None)
                 }
                 Input::Value(v) => self.json_input(schema, index, v),
             };
-            let value = enforce_input(schema, index, value).map_err(|e| self.node_error(id, Map::new(), e))?;
-            values.push(value);
+            enforce_input(schema, index, value).map_err(|e| self.node_error(id, Map::new(), e))
         }
-        Ok(Args::new(values, schema.labels()))
     }
 
     fn json_input(&self, schema: &NodeSchema, index: usize, v: &Json) -> Value {
@@ -362,7 +376,7 @@ impl Executor {
 
     // ------------------------------------------------------------ iteration
 
-    fn iterate_generators(&mut self, gens: &[NodeId]) -> Result<()> {
+    fn iterate_generators(&self, gens: &[NodeId]) -> Result<()> {
         self.control.check()?;
         let mut generated: Vec<(NodeId, Generated, Vec<usize>)> = Vec::new();
         let mut collectors: Vec<(NodeId, Box<dyn Collector>, f64)> = Vec::new();
@@ -379,7 +393,7 @@ impl Executor {
             let g = self.with_ctx(schema, id, |ctx| f(ctx, args)).map_err(|e| self.node_error(id, einputs, e))?;
             let partial = Arc::new(g.outputs.clone());
             self.broadcast(id, &partial, Some(g.expected_length));
-            self.cache.insert(id.clone(), partial);
+            self.cache.borrow_mut().insert(id.clone(), partial);
             let (cols, outs, all) = self.chain.iterated_nodes(&self.chain.nodes[id])?;
             iterated.extend(all);
             for o in outs {
@@ -432,7 +446,7 @@ impl Executor {
                     None => stopped += 1,
                     Some(Err(e)) => item_error = Some(self.node_error(id, Map::new(), e)),
                     Some(Ok(values)) => {
-                        let mut outs = (*self.cache[id]).clone();
+                        let mut outs = (*self.cache.borrow()[id]).clone();
                         for (k, v) in iter_idx.iter().zip(values) {
                             outs[*k] = v;
                         }
@@ -450,7 +464,7 @@ impl Executor {
                 for (id, outs) in item_values {
                     let outs = Arc::new(outs);
                     self.broadcast(&id, &outs, None);
-                    self.cache.insert(id, outs);
+                    self.cache.borrow_mut().insert(id, outs);
                 }
                 for o in output_nodes.clone() {
                     self.process(&o)?;
@@ -473,15 +487,15 @@ impl Executor {
             })();
             // forget the item's values (keep the generators' partial outputs)
             for id in &iterated {
-                self.cache.remove(id);
+                self.cache.borrow_mut().remove(id);
             }
             for (id, g, iter_idx) in &generated {
-                let mut outs = (*self.cache[id]).clone();
+                let mut outs = (*self.cache.borrow()[id]).clone();
                 for k in iter_idx {
                     outs[*k] = Value::None;
                 }
                 let _ = g;
-                self.cache.insert(id.clone(), Arc::new(outs));
+                self.cache.borrow_mut().insert(id.clone(), Arc::new(outs));
             }
             if let Err(e) = result {
                 if is_aborted(&e) || fail_fast {
@@ -509,7 +523,7 @@ impl Executor {
             let outs = Arc::new(enforce_outputs(schema, outs)?);
             self.broadcast(&cid, &outs, None);
             self.emit("node-finish", json!({ "nodeId": cid, "executionTime": time + t.elapsed().as_secs_f64() }));
-            self.cache.insert(cid, outs);
+            self.cache.borrow_mut().insert(cid, outs);
         }
         if !deferred.is_empty() {
             bail!("Errors occurred during iteration:\n- {}", deferred.join("\n- "));
@@ -544,6 +558,10 @@ impl Executor {
         };
         self.emit("node-broadcast", json!({ "nodeId": id, "data": data, "types": types, "sequenceTypes": sequence_types }));
     }
+}
+
+fn node_id_owned(id: &str) -> NodeId {
+    id.to_string()
 }
 
 /// Python's weighted ETA over the last 100 item times.
