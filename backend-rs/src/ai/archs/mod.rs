@@ -13,6 +13,7 @@ mod dctlsa;
 mod ditn;
 mod drct;
 mod esrgan;
+mod fftformer;
 mod hat;
 mod hvicidnet;
 mod mixdehaze;
@@ -54,6 +55,7 @@ fn loader(id: &str) -> Option<Load> {
     Some(match id {
         "Compact" => compact::load,
         "SPAN" => span::load,
+        "FFTformer" => fftformer::load,
         "CRAFT" => craft::load,
         "RetinexFormer" => retinexformer::load,
         "MixDehazeNet" => mixdehaze::load,

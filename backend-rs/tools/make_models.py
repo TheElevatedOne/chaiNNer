@@ -164,6 +164,9 @@ def models():
     from spandrel.architectures.CRAFT import CRAFT
 
     yield "craft_x2", CRAFT(in_chans=3, window_size=16, embed_dim=48, depths=[1, 2], num_heads=[4, 4], split_size_0=4, split_size_1=16, mlp_ratio=2.0, upscale=2), None
+    from spandrel.architectures.FFTformer import FFTformer
+
+    yield "fftformer", FFTformer(inp_channels=3, out_channels=3, dim=16, num_blocks=[1, 1, 2], num_refinement_blocks=1, ffn_expansion_factor=3, bias=False), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 
