@@ -17,7 +17,7 @@ struct NafNet {
     middle: usize,
 }
 
-fn naf_block(p: &Params, pre: &str, inp: Tensor<4>) -> Result<Tensor<4>> {
+pub(super) fn naf_block(p: &Params, pre: &str, inp: Tensor<4>) -> Result<Tensor<4>> {
     let x = nn::layer_norm_c(p, &format!("{pre}.norm1"), inp.clone(), 1e-6)?;
     let x = nn::conv(p, &format!("{pre}.conv1"), x, 1, 0)?;
     let x = nn::conv_auto(p, &format!("{pre}.conv2"), x)?;
