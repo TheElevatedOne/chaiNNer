@@ -54,11 +54,10 @@ pub struct Params {
 }
 
 impl Params {
-    fn new(sd: &StateDict, device: &Device, dtype: DType) -> Params {
+    fn new(sd: &StateDict, extra: &StateDict, device: &Device, dtype: DType) -> Params {
         let mut map = HashMap::new();
         let mut shapes = HashMap::new();
-        for k in &sd.keys {
-            let t = &sd.map[k];
+        for (k, t) in sd.keys.iter().map(|k| (k, &sd.map[k])).chain(extra.keys.iter().map(|k| (k, &extra.map[k]))) {
             let opts = TensorCreationOptions::new(device.clone()).with_dtype(dtype);
             map.insert(k.clone(), Tensor::<1>::from_data(TensorData::new(t.data.clone(), [t.data.len()]), opts));
             shapes.insert(k.clone(), t.shape.clone());
@@ -106,6 +105,8 @@ pub struct ModelDescriptor {
     pub tiling: Tiling,
     pub net: Box<dyn Network>,
     pub state: Arc<StateDict>,
+    /// Weights derived at load time (fused convs, ...): uploaded, never saved.
+    pub extra: StateDict,
     params: Mutex<Option<Arc<Params>>>,
     params_key: Mutex<Option<(Device, DType)>>,
 }
@@ -160,6 +161,7 @@ impl ModelDescriptor {
             tiling: d.tiling,
             net,
             state: Arc::new(state),
+            extra: StateDict::default(),
             params: Mutex::new(None),
             params_key: Mutex::new(None),
         }
@@ -170,7 +172,7 @@ impl ModelDescriptor {
         let mut key = self.params_key.lock().unwrap();
         let mut p = self.params.lock().unwrap();
         if key.as_ref() != Some(&(device.clone(), dtype)) || p.is_none() {
-            *p = Some(Arc::new(Params::new(&self.state, device, dtype)));
+            *p = Some(Arc::new(Params::new(&self.state, &self.extra, device, dtype)));
             *key = Some((device.clone(), dtype));
         }
         p.clone().unwrap()

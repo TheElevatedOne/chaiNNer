@@ -78,6 +78,10 @@ def models():
     yield "cugan_x3_pro", UpCunet3x(in_channels=3, out_channels=3, pro=True), None
     yield "cugan_x4", UpCunet4x(in_channels=3, out_channels=3), None
     yield "cugan_x2_fast", UpCunet2x_fast(in_channels=3, out_channels=3), None
+    from spandrel.architectures.OmniSR import OmniSR
+
+    yield "omnisr_x2", OmniSR(num_feat=32, block_num=1, window_size=8, res_num=2, up_scale=2), None
+    yield "omnisr_x3_nope", OmniSR(num_feat=32, block_num=2, window_size=4, res_num=1, up_scale=3, pe=False), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 

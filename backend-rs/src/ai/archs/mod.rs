@@ -9,6 +9,7 @@ mod compact;
 mod dat;
 mod esrgan;
 mod hat;
+mod omnisr;
 mod plksr;
 mod realcugan;
 mod span;
@@ -37,6 +38,7 @@ fn loader(id: &str) -> Option<Load> {
     Some(match id {
         "Compact" => compact::load,
         "SPAN" => span::load,
+        "OmniSR" => omnisr::load,
         "RealCUGAN" => realcugan::load,
         "DAT" => dat::load,
         "HAT" => hat::load,

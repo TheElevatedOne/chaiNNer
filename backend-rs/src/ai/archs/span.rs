@@ -3,38 +3,57 @@
 use anyhow::Result;
 use burn::tensor::Tensor;
 use burn::tensor::activation::{sigmoid, silu};
-use burn::tensor::module::conv2d;
-use burn::tensor::ops::ConvOptions;
 
 use super::util::{dim, scale_and_out};
 use crate::ai::model::{Desc, ModelDescriptor, Network, Params};
 use crate::ai::nn;
-use crate::ai::statedict::StateDict;
+use crate::ai::statedict::{RawTensor, StateDict};
 
-/// Conv3XC in eval mode: 1x1 -> 3x3 -> 1x1 (+ 1x1 skip) fused into one 3x3
-/// conv (`update_params`), then applied with padding 1.
+/// Conv3XC's `update_params`: 1x1 -> 3x3 -> 1x1 (+ 1x1 skip) fused into one
+/// 3x3 conv, stored as `{pre}.fused.weight` / `.bias` in `extra`.
+pub fn fuse_conv3xc(sd: &StateDict, pre: &str, extra: &mut StateDict) -> Result<()> {
+    let g = |k: &str| sd.map.get(&format!("{pre}.{k}")).ok_or_else(|| anyhow::anyhow!("missing weight {pre}.{k}"));
+    let (w1, b1, w2, b2, w3, b3, skw, skb) =
+        (g("conv.0.weight")?, g("conv.0.bias")?, g("conv.1.weight")?, g("conv.1.bias")?, g("conv.2.weight")?, g("conv.2.bias")?, g("sk.weight")?, g("sk.bias")?);
+    let (g1, cin, g2, cout) = (w1.shape[0], w1.shape[1], w2.shape[0], w3.shape[0]);
+    // a[m][c][k] = sum_g w2[m][g][k] * w1[g][c]
+    let mut a = vec![0f64; g2 * cin * 9];
+    for m in 0..g2 {
+        for gg in 0..g1 {
+            for k in 0..9 {
+                let v2 = w2.data[(m * g1 + gg) * 9 + k] as f64;
+                for c in 0..cin {
+                    a[(m * cin + c) * 9 + k] += v2 * w1.data[gg * cin + c] as f64;
+                }
+            }
+        }
+    }
+    let mut w = vec![0f32; cout * cin * 9];
+    for o in 0..cout {
+        for c in 0..cin {
+            for k in 0..9 {
+                let mut s = 0f64;
+                for m in 0..g2 {
+                    s += w3.data[o * g2 + m] as f64 * a[(m * cin + c) * 9 + k];
+                }
+                if k == 4 {
+                    s += skw.data[o * cin + c] as f64;
+                }
+                w[(o * cin + c) * 9 + k] = s as f32;
+            }
+        }
+    }
+    let b: Vec<f64> = (0..g2)
+        .map(|m| (0..g1).map(|gg| (0..9).map(|k| w2.data[(m * g1 + gg) * 9 + k] as f64).sum::<f64>() * b1.data[gg] as f64).sum::<f64>() + b2.data[m] as f64)
+        .collect();
+    let bias: Vec<f32> = (0..cout).map(|o| ((0..g2).map(|m| w3.data[o * g2 + m] as f64 * b[m]).sum::<f64>() + b3.data[o] as f64 + skb.data[o] as f64) as f32).collect();
+    extra.insert(format!("{pre}.fused.weight"), RawTensor { shape: vec![cout, cin, 3, 3], data: w });
+    extra.insert(format!("{pre}.fused.bias"), RawTensor { shape: vec![cout], data: bias });
+    Ok(())
+}
+
 pub fn conv3xc(p: &Params, pre: &str, x: Tensor<4>, relu: bool) -> Result<Tensor<4>> {
-    let w1 = p.get::<4>(&format!("{pre}.conv.0.weight"))?;
-    let b1 = p.get::<1>(&format!("{pre}.conv.0.bias"))?;
-    let w2 = p.get::<4>(&format!("{pre}.conv.1.weight"))?;
-    let b2 = p.get::<1>(&format!("{pre}.conv.1.bias"))?;
-    let w3 = p.get::<4>(&format!("{pre}.conv.2.weight"))?;
-    let b3 = p.get::<1>(&format!("{pre}.conv.2.bias"))?;
-    let skw = p.get::<4>(&format!("{pre}.sk.weight"))?;
-    let skb = p.get::<1>(&format!("{pre}.sk.bias"))?;
-    let [g1, cin, _, _] = w1.dims();
-    let [g2, _, _, _] = w2.dims();
-    let [cout, _, _, _] = w3.dims();
-    // W[o, i, ky, kx] = sum_m sum_g w3[o, m] w2[m, g, ky, kx] w1[g, i]
-    let w2m = w2.clone().permute([0, 2, 3, 1]).reshape([g2 * 9, g1]);
-    let a = w2m.matmul(w1.reshape([g1, cin])).reshape([g2, 9 * cin]);
-    let w = w3.clone().reshape([cout, g2]).matmul(a).reshape([cout, 3, 3, cin]).permute([0, 3, 1, 2]);
-    // b = sum(w2 * b1) + b2 ; bias = sum(w3 * b) + b3
-    let b = (w2.sum_dim(2).sum_dim(3).reshape([g2, g1]).matmul(b1.reshape([g1, 1]))).reshape([g2]) + b2;
-    let bias = w3.reshape([cout, g2]).matmul(b.reshape([g2, 1])).reshape([cout]) + b3 + skb;
-    let sk = skw.pad((1, 1, 1, 1), burn::tensor::ops::PadMode::Constant(0.0));
-    let w = w + sk;
-    let out = conv2d(x, w, Some(bias), ConvOptions::new([1, 1], [1, 1], [1, 1], 1));
+    let out = nn::conv(p, &format!("{pre}.fused"), x, 1, 1)?;
     Ok(if relu { nn::leaky(out, 0.05) } else { out })
 }
 
@@ -44,8 +63,9 @@ struct Span {
 }
 
 fn spab(p: &Params, pre: &str, x: Tensor<4>) -> Result<(Tensor<4>, Tensor<4>)> {
-    let out1 = conv3xc(p, &format!("{pre}.c1_r"), x.clone(), false)?;
-    let out2 = conv3xc(p, &format!("{pre}.c2_r"), silu(out1.clone()), false)?;
+    // SiLU(inplace=True): the returned out1 is the activated one
+    let out1 = silu(conv3xc(p, &format!("{pre}.c1_r"), x.clone(), false)?);
+    let out2 = conv3xc(p, &format!("{pre}.c2_r"), out1.clone(), false)?;
     let out3 = conv3xc(p, &format!("{pre}.c3_r"), silu(out2), false)?;
     let att = sigmoid(out3.clone()) - 0.5;
     Ok(((out3 + x) * att, out1))
@@ -79,5 +99,17 @@ pub fn load(sd: StateDict) -> Result<ModelDescriptor> {
     let (scale, out_nc) = scale_and_out(dim(&sd, "upsampler.0.weight", 0)?, in_nc)?;
     let norm = !sd.contains("no_norm");
     let d = Desc::sr(scale, in_nc, out_nc, vec![format!("{nf}nf")]);
-    Ok(ModelDescriptor::new("SPAN", "SPAN", d, Box::new(Span { norm, scale }), sd))
+    let mut extra = StateDict::default();
+    let mut convs = vec!["conv_1".to_string(), "conv_2".to_string()];
+    for b in 1..=6 {
+        for c in 1..=3 {
+            convs.push(format!("block_{b}.c{c}_r"));
+        }
+    }
+    for c in &convs {
+        fuse_conv3xc(&sd, c, &mut extra)?;
+    }
+    let mut m = ModelDescriptor::new("SPAN", "SPAN", d, Box::new(Span { norm, scale }), sd);
+    m.extra = extra;
+    Ok(m)
 }

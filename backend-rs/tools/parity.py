@@ -19,6 +19,7 @@ A case fails when it compares nothing.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import threading
 import time
@@ -115,7 +116,9 @@ def run(url: str, data: list[dict]) -> tuple[dict, dict]:
     t = threading.Thread(target=listen, daemon=True)
     t.start()
     time.sleep(0.2)
-    body = json.dumps({"data": data, "options": {}, "sendBroadcastData": True}).encode()
+    # RS_OPTIONS (JSON) sets package settings on the Rust backend, e.g. '{"chaiNNer_pytorch": {"use_cpu": true}}'
+    opts = json.loads(os.environ.get("RS_OPTIONS", "{}")) if url == RS else {}
+    body = json.dumps({"data": data, "options": opts, "sendBroadcastData": True}).encode()
     req = urllib.request.Request(url + "/run", body, {"Content-Type": "application/json"})
     try:
         resp = json.load(urllib.request.urlopen(req, timeout=300))
