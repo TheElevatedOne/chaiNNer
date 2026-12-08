@@ -28,6 +28,7 @@ mod ipt;
 mod kair;
 mod kbnet;
 mod lama;
+mod mat;
 mod omnisr;
 mod plksr;
 mod realcugan;
@@ -68,6 +69,7 @@ fn loader(id: &str) -> Option<Load> {
     Some(match id {
         "Compact" => compact::load,
         "SPAN" => span::load,
+        "MAT" => mat::load,
         "LaMa" => lama::load,
         "CodeFormer" => codeformer::load,
         "RestoreFormer" => restoreformer::load,

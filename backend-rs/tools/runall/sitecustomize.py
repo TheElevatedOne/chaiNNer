@@ -20,3 +20,18 @@ if os.environ.get("CHAINNER_RUN_ALL_NODES") == "1":
         return module
 
     builtins.__import__ = _import
+
+
+if os.environ.get("CHAINNER_TEST_NO_DROPOUT") == "1":
+    # MAT calls F.dropout(training=True) at inference; keep everything so runs are deterministic
+    _orig_import2 = builtins.__import__
+
+    def _import2(name, *args, **kwargs):
+        module = _orig_import2(name, *args, **kwargs)
+        f = sys.modules.get("torch.nn.functional")
+        if f is not None and not getattr(f, "_no_dropout_patched", False):
+            f._no_dropout_patched = True
+            f.dropout = lambda input, p=0.5, training=True, inplace=False: input / (1 - p) if training else input
+        return module
+
+    builtins.__import__ = _import2
