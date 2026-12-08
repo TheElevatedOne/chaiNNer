@@ -17,6 +17,7 @@ mod fftformer;
 mod grl;
 mod hat;
 mod hvicidnet;
+mod mirnet2;
 mod mixdehaze;
 mod mmrealsr;
 mod mprnet;
@@ -62,6 +63,7 @@ fn loader(id: &str) -> Option<Load> {
     Some(match id {
         "Compact" => compact::load,
         "SPAN" => span::load,
+        "MIRNet2" => mirnet2::load,
         "MPRNet" => mprnet::load,
         "Restormer" => restormer::load,
         "GRL" => grl::load,

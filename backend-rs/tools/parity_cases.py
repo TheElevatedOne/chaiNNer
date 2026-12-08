@@ -337,6 +337,7 @@ CASES = [
     ("pt_restormer", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:restormer.pth"}, 1e-3),
     ("pt_restormer_biasfree", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:restormer_biasfree.pth"}, 1e-3),
     ("pt_mprnet", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:mprnet.pth"}, 1e-3),
+    ("pt_mirnet2", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:mirnet2.pth"}, 1e-3),
     ("pt_load_esrgan_new", "chainner:pytorch:load_model", {0: "@models/esrgan_x4_new.pth"}),
     ("pt_load_unshuffle", "chainner:pytorch:load_model", {0: "@models/esrgan_x2_unshuffle.pth"}),
     ("pt_load_compact", "chainner:pytorch:load_model", {0: "@models/compact_x1_gray.pth"}),

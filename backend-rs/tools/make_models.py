@@ -204,6 +204,9 @@ def models():
     from spandrel_extra_arches.architectures.MPRNet import MPRNet
 
     yield "mprnet", MPRNet(in_c=3, out_c=3, n_feat=16, scale_unetfeats=8, scale_orsnetfeats=8, num_cab=2, kernel_size=3, reduction=4, bias=False), None
+    from spandrel_extra_arches.architectures.MIRNet2 import MIRNet2
+
+    yield "mirnet2", MIRNet2(inp_channels=3, out_channels=3, n_feat=16, chan_factor=1.5, n_MRB=1, bias=False), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 
