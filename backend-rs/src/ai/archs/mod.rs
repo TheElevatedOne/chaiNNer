@@ -8,6 +8,7 @@ use super::statedict::StateDict;
 mod atd;
 mod compact;
 mod dat;
+mod dctlsa;
 mod ditn;
 mod drct;
 mod esrgan;
@@ -48,6 +49,7 @@ fn loader(id: &str) -> Option<Load> {
     Some(match id {
         "Compact" => compact::load,
         "SPAN" => span::load,
+        "DCTLSA" => dctlsa::load,
         "DITN" => ditn::load,
         "RGT" => rgt::load,
         "SCUNet" => scunet::load,

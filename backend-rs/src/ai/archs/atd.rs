@@ -53,7 +53,7 @@ impl Atd {
         let gs = n.min(self.category);
         let ng = n.div_ceil(gs);
         let pad = ng * gs - n;
-        let ids: Vec<i64> = sim.argmax(2).into_data().convert::<i64>().into_vec::<i64>().map_err(|e| anyhow!("{e:?}"))?;
+        let ids: Vec<i64> = sim.argmax(2).into_data().convert::<i64>().try_into_vec::<i64>().map_err(|e| anyhow!("{e:?}"))?;
         let ls = p.get::<2>(&format!("{pre}.logit_scale"))?.clamp_max((1.0f64 / 0.01).ln()).exp().reshape([1, 1, 1, 1]);
         let mut outs = vec![];
         for bi in 0..b {

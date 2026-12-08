@@ -145,6 +145,9 @@ def models():
     from spandrel.architectures.DITN import DITN
 
     yield "ditn_x2", DITN(dim=24, ITL_blocks=2, SAL_blocks=2, UFONE_blocks=1, ffn_expansion_factor=2, upscale=2), None
+    from spandrel.architectures.DCTLSA import DCTLSA
+
+    yield "dctlsa_x2", DCTLSA(in_nc=3, nf=20, num_modules=6, out_nc=3, upscale=2, num_head=5), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 
