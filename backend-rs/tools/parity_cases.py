@@ -325,6 +325,8 @@ CASES = [
     ("pt_kbnet_l", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:kbnet_l.pth"}, 1e-3),
     ("pt_mmrealsr_x4", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:mmrealsr_x4.pth"}, 1e-3),
     ("pt_mmrealsr_x2", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:mmrealsr_x2.pth"}, 1e-3),
+    ("pt_ipt_x2", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:ipt_x2.pth"}, 1e-3),
+    ("pt_ipt_x1_nompl", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:ipt_x1_nompl.pth"}, 1e-3),
     ("pt_load_esrgan_new", "chainner:pytorch:load_model", {0: "@models/esrgan_x4_new.pth"}),
     ("pt_load_unshuffle", "chainner:pytorch:load_model", {0: "@models/esrgan_x2_unshuffle.pth"}),
     ("pt_load_compact", "chainner:pytorch:load_model", {0: "@models/compact_x1_gray.pth"}),

@@ -177,6 +177,11 @@ def models():
     mm = dict(num_in_ch=3, num_out_ch=3, num_feat=32, num_block=2, num_grow_ch=16, num_degradation=2, num_feats=[16, 32, 64, 128], num_blocks=[1, 1, 1, 1], downscales=[2, 2, 2, 1])
     yield "mmrealsr_x4", MMRealSR(**mm, scale=4), None
     yield "mmrealsr_x2", MMRealSR(**mm, scale=2), None
+    from spandrel.architectures.IPT import IPT
+
+    ipt = dict(patch_size=48, patch_dim=3, n_feats=24, rgb_range=1, n_colors=3, num_heads=12, num_layers=1, num_queries=1)
+    yield "ipt_x2", IPT(**ipt, scale=[2]), None
+    yield "ipt_x1_nompl", IPT(**ipt, scale=[1], mlp=False, no_norm=True), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 
@@ -189,7 +194,8 @@ def main():
         # random weights, scaled down so activations stay in a sane range
         with torch.no_grad():
             for p in model.parameters():
-                p.copy_(torch.randn_like(p) * 0.05)
+                if p.requires_grad:  # frozen ones are constants (e.g. IPT's MeanShift)
+                    p.copy_(torch.randn_like(p) * 0.05)
         sd = model.state_dict()
         if convert:
             sd = convert(sd)
