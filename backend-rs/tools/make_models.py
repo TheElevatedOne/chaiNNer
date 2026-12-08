@@ -217,6 +217,9 @@ def models():
     from spandrel.architectures.RestoreFormer import RestoreFormer
 
     yield "restoreformer", RestoreFormer(), None
+    from spandrel_extra_arches.architectures.CodeFormer import CodeFormer
+
+    yield "codeformer", CodeFormer(), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 
