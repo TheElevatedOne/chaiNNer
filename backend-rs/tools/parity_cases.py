@@ -348,6 +348,9 @@ CASES = [
     ("pt_inpaint_lama", "chainner:pytorch:inpaint", {0: "img:rgb", 1: "img:mask", 2: "model:lama.pth"}, 1e-3),
     # needs CHAINNER_TEST_NO_DROPOUT=1 on both backends (MAT uses dropout at inference)
     ("pt_inpaint_mat", "chainner:pytorch:inpaint", {0: "img:rgb", 1: "img:mask", 2: "model:mat.pth"}, 1e-3),
+    # random weights give out-of-gamut colors; a few saturated pixels amplify float noise (mean ~5e-7)
+    ("pt_ddcolor", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:ddcolor.pth"}, 1e-2),
+    ("pt_ddcolor_w", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:ddcolor_w.pth"}, 1e-3),
     ("pt_load_esrgan_new", "chainner:pytorch:load_model", {0: "@models/esrgan_x4_new.pth"}),
     ("pt_load_unshuffle", "chainner:pytorch:load_model", {0: "@models/esrgan_x2_unshuffle.pth"}),
     ("pt_load_compact", "chainner:pytorch:load_model", {0: "@models/compact_x1_gray.pth"}),

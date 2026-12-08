@@ -227,6 +227,10 @@ def models():
 
     # mapping.fc0 zeroed: the latent z is random per load, this makes w independent of it
     yield "mat", MAT(), lambda sd: {k: v * 0 if k == "model.mapping.fc0.weight" else v for k, v in sd.items()}
+    from spandrel_extra_arches.architectures.DDColor import DDColor
+
+    yield "ddcolor", DDColor(encoder_name="convnext-t", num_output_channels=2, last_norm="Spectral"), None
+    yield "ddcolor_w", DDColor(encoder_name="convnext-t", num_output_channels=2, last_norm="Weight", decoder_name="SingleColorDecoder"), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 

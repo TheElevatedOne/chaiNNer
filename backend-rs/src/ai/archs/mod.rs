@@ -11,6 +11,7 @@ mod codeformer;
 mod craft;
 mod dat;
 mod dctlsa;
+mod ddcolor;
 mod ditn;
 mod drct;
 mod esrgan;
@@ -69,6 +70,7 @@ fn loader(id: &str) -> Option<Load> {
     Some(match id {
         "Compact" => compact::load,
         "SPAN" => span::load,
+        "DDColor" => ddcolor::load,
         "MAT" => mat::load,
         "LaMa" => lama::load,
         "CodeFormer" => codeformer::load,
