@@ -148,6 +148,9 @@ def models():
     from spandrel.architectures.DCTLSA import DCTLSA
 
     yield "dctlsa_x2", DCTLSA(in_nc=3, nf=20, num_modules=6, out_nc=3, upscale=2, num_head=5), None
+    from spandrel.architectures.SeemoRe import SeemoRe
+
+    yield "seemore_x2", SeemoRe(scale=2, in_chans=3, num_experts=3, num_layers=2, embedding_dim=24, global_kernel_size=7, lr_space="double", topk=1, recursive=2, use_shuffle=True), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 

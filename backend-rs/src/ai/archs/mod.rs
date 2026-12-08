@@ -20,6 +20,7 @@ mod realcugan;
 mod restore;
 mod rgt;
 mod scunet;
+mod seemore;
 mod small;
 mod span;
 mod srformer;
@@ -49,6 +50,7 @@ fn loader(id: &str) -> Option<Load> {
     Some(match id {
         "Compact" => compact::load,
         "SPAN" => span::load,
+        "SeemoRe" => seemore::load,
         "DCTLSA" => dctlsa::load,
         "DITN" => ditn::load,
         "RGT" => rgt::load,
