@@ -19,6 +19,7 @@ pub fn register(r: &mut Registry) {
     r.regular("chainner:pytorch:upscale_face", upscale_face);
     r.regular("chainner:pytorch:inpaint", inpaint);
     r.regular("chainner:pytorch:wavelet_color_fix", wavelet_color_fix);
+    r.regular("chainner:pytorch:guided_upscale", guided_upscale);
     r.regular("chainner:pytorch:model_dim", model_dim);
     r.regular("chainner:pytorch:interpolate_models", interpolate_models);
     r.regular("chainner:pytorch:save_model", save_model);
@@ -239,6 +240,16 @@ fn wavelet_color_fix(ctx: &Ctx, a: Args) -> Result<Vec<Value>> {
     let (high, _) = decompose(crate::ai::upscale::to_tensor(&target, &exec.device, dt));
     let (_, low) = decompose(crate::ai::upscale::to_tensor(&src, &exec.device, dt));
     out([Value::image(crate::ai::upscale::from_tensor(high + low)?)])
+}
+
+fn guided_upscale(ctx: &Ctx, a: Args) -> Result<Vec<Value>> {
+    use crate::ai::pixtransform::{SplitMode, guided_upscale};
+    let source = a.image(0)?;
+    let guide = a.image(1)?;
+    let iterations = (a.f64(2)? * 1000.0) as usize;
+    let mode = if a.i64(3)? == 1 { SplitMode::Rgb } else { SplitMode::Lab };
+    let exec = exec(ctx);
+    out([Value::image(guided_upscale(&source, &guide, iterations, mode, &exec.device, &|| ctx.check())?)])
 }
 
 fn channel_name(c: usize) -> String {

@@ -61,6 +61,7 @@ def make_images() -> dict[str, Path]:
     if face.exists():
         f = cv2.imread(str(face), cv2.IMREAD_COLOR).astype(np.float32) / 255
         imgs["face"] = cv2.resize(f, (192, 192), interpolation=cv2.INTER_AREA)
+        imgs["face_small"] = cv2.resize(f, (48, 48), interpolation=cv2.INTER_AREA)
     paths = {}
     for k, v in imgs.items():
         p = d / f"{k}.png"

@@ -356,6 +356,8 @@ CASES = [
     ("pt_adacode_x2", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:adacode_x2.pth"}, 1e-3),
     ("pt_wavelet", "chainner:pytorch:wavelet_color_fix", {0: "img:rgb", 1: "img:face", 2: 5}, 2e-5),
     ("pt_wavelet_2", "chainner:pytorch:wavelet_color_fix", {0: "img:face", 1: "img:rgb", 2: 2}, 2e-5),
+    # PixTransform trains from a random init in random batch order: only approximately equal
+    ("pt_guided_upscale", "chainner:pytorch:guided_upscale", {0: "img:face_small", 1: "img:face", 2: 1.0, 3: 2}, 0.25),
     ("pt_load_esrgan_new", "chainner:pytorch:load_model", {0: "@models/esrgan_x4_new.pth"}),
     ("pt_load_unshuffle", "chainner:pytorch:load_model", {0: "@models/esrgan_x2_unshuffle.pth"}),
     ("pt_load_compact", "chainner:pytorch:load_model", {0: "@models/compact_x1_gray.pth"}),

@@ -277,11 +277,11 @@ fn cmyk_rgb(p: &[f32]) -> Vec<f32> {
     let mx = 1.0 - k;
     vec![(1.0 - y) * mx, (1.0 - m) * mx, (1.0 - c) * mx]
 }
-fn rgb_lab(p: &[f32]) -> Vec<f32> {
+pub(crate) fn rgb_lab(p: &[f32]) -> Vec<f32> {
     let [l, a, b] = bgr_to_lab(p);
     vec![(b + 127.0) / 254.0, (a + 127.0) / 254.0, l / 100.0]
 }
-fn lab_rgb(img: &Image) -> Image {
+pub(crate) fn lab_rgb(img: &Image) -> Image {
     let lab: Vec<f32> = img.data.chunks(3).flat_map(|p| [p[2] * 100.0, p[1] * 254.0 - 127.0, p[0] * 254.0 - 127.0]).collect();
     Image::from_data(img.width, img.height, 3, lab_to_bgr_image(&lab, img.width)).unwrap()
 }

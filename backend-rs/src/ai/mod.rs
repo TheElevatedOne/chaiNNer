@@ -3,6 +3,7 @@
 
 pub mod device;
 pub mod face;
+pub mod pixtransform;
 pub mod statedict;
 pub mod tiling;
 pub mod archs;
