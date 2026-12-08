@@ -55,7 +55,7 @@ impl SeemoRe {
         // MoE layer: router picks the top expert per image
         let logits = nn::linear(p, &format!("{pre}.moe_layer.gate.body.2"), x.clone().mean_dim(2).mean_dim(3).reshape([b, c]))?;
         let wts = softmax(logits, 1);
-        let wv: Vec<f32> = wts.clone().into_data().convert::<f32>().to_vec().map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        let wv: Vec<f32> = wts.clone().into_data().convert::<f32>().try_to_vec::<f32>().map_err(|e| anyhow::anyhow!("{e:?}"))?;
         let mut outs = vec![];
         for bi in 0..b {
             let row = &wv[bi * self.experts..(bi + 1) * self.experts];

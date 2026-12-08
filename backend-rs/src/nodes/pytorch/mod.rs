@@ -16,6 +16,7 @@ use crate::value::{Args, Value};
 pub fn register(r: &mut Registry) {
     r.regular("chainner:pytorch:load_model", load_model);
     r.regular("chainner:pytorch:upscale_image", upscale_image);
+    r.regular("chainner:pytorch:upscale_face", upscale_face);
     r.regular("chainner:pytorch:model_dim", model_dim);
     r.regular("chainner:pytorch:interpolate_models", interpolate_models);
     r.regular("chainner:pytorch:save_model", save_model);
@@ -176,6 +177,19 @@ fn upscale_image(ctx: &Ctx, a: Args) -> Result<Vec<Value>> {
         padding,
         false,
     )?;
+    out([Value::image(res)])
+}
+
+fn upscale_face(ctx: &Ctx, a: Args) -> Result<Vec<Value>> {
+    let img = a.image(0)?;
+    let model = model_arg(&a, 1)?;
+    let background = a.opt_image(2)?;
+    let scale = a.usize(3)?;
+    let weight = a.opt_f64(4)?.unwrap_or(0.7);
+    let exec = exec(ctx);
+    let fa = crate::ai::face::FaceArgs { storage_dir: ctx.storage_dir, exec: &exec, model, weight, scale };
+    let res = crate::ai::face::upscale_face(&fa, &img, background.as_deref(), &|| ctx.check())
+        .map_err(|e| anyhow::anyhow!("Failed to run Face Upscale. ({e:#})"))?;
     out([Value::image(res)])
 }
 

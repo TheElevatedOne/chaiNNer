@@ -56,6 +56,11 @@ def make_images() -> dict[str, Path]:
         # background left, foreground right, unknown band in between
         "trimap": np.where(x < w * 0.35, 0.0, np.where(x > w * 0.65, 1.0, 0.5)).astype(np.float32)[..., None],
     }
+    # a real face for face detection (e.g. skimage's astronaut.png), if present
+    face = WORK / "face_src.png"
+    if face.exists():
+        f = cv2.imread(str(face), cv2.IMREAD_COLOR).astype(np.float32) / 255
+        imgs["face"] = cv2.resize(f, (192, 192), interpolation=cv2.INTER_AREA)
     paths = {}
     for k, v in imgs.items():
         p = d / f"{k}.png"

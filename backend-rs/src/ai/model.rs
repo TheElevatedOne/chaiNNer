@@ -65,6 +65,11 @@ impl Params {
         Params { device: device.clone(), map, shapes }
     }
 
+    /// Parameters of a helper network that has no descriptor.
+    pub fn from_state(sd: &StateDict, device: &Device, dtype: DType) -> Params {
+        Params::new(sd, &StateDict::default(), device, dtype)
+    }
+
     pub fn has(&self, k: &str) -> bool {
         self.map.contains_key(k)
     }
@@ -89,6 +94,11 @@ impl Params {
 /// A network's forward pass (NCHW float tensors, RGB order like PyTorch).
 pub trait Network: Send + Sync {
     fn forward(&self, p: &Params, x: Tensor<4>) -> Result<Tensor<4>>;
+
+    /// Face models: `model(x, return_rgb=False, weight=weight)[0]` on a [-1, 1] input.
+    fn forward_face(&self, p: &Params, x: Tensor<4>, _weight: f64) -> Result<Tensor<4>> {
+        self.forward(p, x)
+    }
 }
 
 pub struct ModelDescriptor {

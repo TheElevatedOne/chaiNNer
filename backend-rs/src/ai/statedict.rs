@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::io::Read;
 use std::path::Path;
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 
 /// A tensor of the state dict, converted to f32 (integer tensors too).
 #[derive(Clone, Debug)]
@@ -122,9 +122,14 @@ const SAFE: &[(&str, &str)] = &[
 ];
 
 fn unpickle(data: &[u8]) -> Result<Obj> {
+    unpickle_at(data, &mut 0)
+}
+
+/// Unpickles the pickle at `*start`, leaving `*start` after its STOP.
+fn unpickle_at(data: &[u8], start: &mut usize) -> Result<Obj> {
     let mut stack: Vec<Obj> = Vec::new();
     let mut memo: HashMap<u32, Obj> = HashMap::new();
-    let mut pos = 0usize;
+    let mut pos = *start;
     let take = |pos: &mut usize, n: usize| -> Result<&[u8]> {
         let s = data.get(*pos..*pos + n).ok_or_else(|| anyhow!("truncated pickle"))?;
         *pos += n;
@@ -317,7 +322,10 @@ fn unpickle(data: &[u8]) -> Result<Obj> {
                 // BUILD: state is ignored (OrderedDict / tensor metadata)
                 stack.pop();
             }
-            b'.' => return stack.pop().ok_or_else(|| anyhow!("empty pickle")),
+            b'.' => {
+                *start = pos;
+                return stack.pop().ok_or_else(|| anyhow!("empty pickle"));
+            }
             op => bail!("Unsupported pickle opcode 0x{op:02x}"),
         }
     }
@@ -424,9 +432,63 @@ fn to_val(o: &Obj, storages: &dyn Fn(&str) -> Result<Vec<u8>>, cache: &mut BTree
     })
 }
 
+fn storage_dtypes(o: &Obj, out: &mut HashMap<String, String>) {
+    match o {
+        Obj::Tensor(t) => {
+            out.insert(t.key.clone(), t.dtype.clone());
+        }
+        Obj::Dict(d) => d.iter().for_each(|(_, v)| storage_dtypes(v, out)),
+        Obj::List(v) | Obj::Tuple(v) => v.iter().for_each(|x| storage_dtypes(x, out)),
+        _ => {}
+    }
+}
+
+/// The legacy (pre-1.6) `torch.save` format: magic number, protocol and
+/// sys info pickles, the object pickle, the storage key list, then each
+/// storage as a little-endian i64 element count and its raw bytes.
+fn load_legacy_pth(data: &[u8]) -> Result<Val> {
+    let mut pos = 0;
+    let magic = unpickle_at(data, &mut pos)?;
+    ensure!(matches!(magic, Obj::Int(_)), "not a PyTorch checkpoint");
+    unpickle_at(data, &mut pos)?;
+    unpickle_at(data, &mut pos)?;
+    let root = unpickle_at(data, &mut pos)?;
+    let keys = match unpickle_at(data, &mut pos)? {
+        Obj::List(v) | Obj::Tuple(v) => v,
+        _ => bail!("bad storage key list"),
+    };
+    let mut dtypes = HashMap::new();
+    storage_dtypes(&root, &mut dtypes);
+    let mut ranges = HashMap::new();
+    for k in keys {
+        let Obj::Str(k) = k else { bail!("bad storage key") };
+        let n = data.get(pos..pos + 8).ok_or_else(|| anyhow!("truncated checkpoint"))?;
+        let n = i64::from_le_bytes(n.try_into().unwrap()) as usize;
+        pos += 8;
+        let bytes = n * dtypes.get(&k).map(|d| elem_size(d)).unwrap_or(4);
+        ensure!(pos + bytes <= data.len(), "truncated checkpoint");
+        ranges.insert(k, pos..pos + bytes);
+        pos += bytes;
+    }
+    let storages = |key: &str| -> Result<Vec<u8>> {
+        let r = ranges.get(key).ok_or_else(|| anyhow!("missing storage {key}"))?;
+        Ok(data[r.clone()].to_vec())
+    };
+    to_val(&root, &storages, &mut BTreeMap::new())
+}
+
 fn load_pth(path: &Path) -> Result<Val> {
     let file = std::fs::File::open(path)?;
-    let mut zip = zip::ZipArchive::new(file).context("Only zip-based PyTorch checkpoints (PyTorch 1.6+) are supported")?;
+    let mut zip = match zip::ZipArchive::new(file) {
+        Ok(z) => z,
+        Err(e) => {
+            let data = std::fs::read(path)?;
+            if data.first() == Some(&0x80) {
+                return load_legacy_pth(&data);
+            }
+            return Err(anyhow::Error::new(e).context("Only zip-based PyTorch checkpoints (PyTorch 1.6+) are supported"));
+        }
+    };
     let names: Vec<String> = zip.file_names().map(String::from).collect();
     let pkl = names.iter().find(|n| n.ends_with("data.pkl")).ok_or_else(|| anyhow!("data.pkl not found in checkpoint"))?.clone();
     let prefix = pkl.trim_end_matches("data.pkl").to_string();

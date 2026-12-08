@@ -3,6 +3,7 @@
 pub mod blend;
 pub mod cv;
 pub mod cvlab;
+pub mod cvwarp;
 pub mod inpaint;
 pub mod matting;
 pub mod nprandom;

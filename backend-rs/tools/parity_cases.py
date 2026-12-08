@@ -339,6 +339,8 @@ CASES = [
     ("pt_mprnet", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:mprnet.pth"}, 1e-3),
     ("pt_mirnet2", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:mirnet2.pth"}, 1e-3),
     ("pt_m3snet", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:m3snet.pth"}, 1e-3),
+    ("pt_face_gfpgan", "chainner:pytorch:upscale_face", {0: "img:face", 1: "model:gfpgan.pth", 3: 2}, 3 / 255),
+    ("pt_face_gfpgan_bg", "chainner:pytorch:upscale_face", {0: "img:face", 1: "model:gfpgan.pth", 2: "img:rgb", 3: 1}, 3 / 255),
     ("pt_load_esrgan_new", "chainner:pytorch:load_model", {0: "@models/esrgan_x4_new.pth"}),
     ("pt_load_unshuffle", "chainner:pytorch:load_model", {0: "@models/esrgan_x2_unshuffle.pth"}),
     ("pt_load_compact", "chainner:pytorch:load_model", {0: "@models/compact_x1_gray.pth"}),

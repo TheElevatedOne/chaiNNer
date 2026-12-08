@@ -14,6 +14,7 @@ mod ditn;
 mod drct;
 mod esrgan;
 mod fftformer;
+mod gfpgan;
 mod grl;
 mod hat;
 mod hvicidnet;
@@ -64,6 +65,7 @@ fn loader(id: &str) -> Option<Load> {
     Some(match id {
         "Compact" => compact::load,
         "SPAN" => span::load,
+        "GFPGAN" => gfpgan::load,
         "M3SNet" => m3snet::load,
         "MIRNet2" => mirnet2::load,
         "MPRNet" => mprnet::load,

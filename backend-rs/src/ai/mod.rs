@@ -2,6 +2,7 @@
 //! tiled upscaling used by the PyTorch, ONNX and NCNN packages.
 
 pub mod device;
+pub mod face;
 pub mod statedict;
 pub mod tiling;
 pub mod archs;
