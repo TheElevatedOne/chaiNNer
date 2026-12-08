@@ -20,6 +20,7 @@ mod omnisr;
 mod plksr;
 mod realcugan;
 mod restore;
+mod retinexformer;
 mod rgt;
 mod scunet;
 mod seemore;
@@ -52,6 +53,7 @@ fn loader(id: &str) -> Option<Load> {
     Some(match id {
         "Compact" => compact::load,
         "SPAN" => span::load,
+        "RetinexFormer" => retinexformer::load,
         "MixDehazeNet" => mixdehaze::load,
         "HVICIDNet" => hvicidnet::load,
         "SeemoRe" => seemore::load,

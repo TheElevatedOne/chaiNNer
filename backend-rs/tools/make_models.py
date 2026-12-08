@@ -158,6 +158,9 @@ def models():
     from spandrel.architectures.MixDehazeNet import MixDehazeNet
 
     yield "mixdehaze", MixDehazeNet(in_chans=3, out_chans=4, embed_dims=[16, 32, 64, 32, 16], depths=[1, 1, 2, 1, 1]), None
+    from spandrel.architectures.RetinexFormer import RetinexFormer
+
+    yield "retinexformer", RetinexFormer(in_channels=3, out_channels=3, n_feat=16, stage=2, num_blocks=[1, 2, 2]), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 
