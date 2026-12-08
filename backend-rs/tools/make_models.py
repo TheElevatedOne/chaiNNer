@@ -231,6 +231,12 @@ def models():
 
     yield "ddcolor", DDColor(encoder_name="convnext-t", num_output_channels=2, last_norm="Spectral"), None
     yield "ddcolor_w", DDColor(encoder_name="convnext-t", num_output_channels=2, last_norm="Weight", decoder_name="SingleColorDecoder"), None
+    from spandrel_extra_arches.architectures.FeMaSR import FeMaSR
+    from spandrel_extra_arches.architectures.AdaCode import AdaCode
+
+    yield "femasr_x4", FeMaSR(in_channel=3, codebook_params=[[32, 1024, 512]], gt_resolution=256, LQ_stage=True, scale_factor=4), None
+    yield "femasr_hq", FeMaSR(in_channel=3, codebook_params=[[32, 512, 256]], gt_resolution=256, LQ_stage=False, norm_type="in"), None
+    yield "adacode_x2", AdaCode(in_channel=3, codebook_params=[[32, 256, 256], [32, 256, 256]], gt_resolution=256, LQ_stage=True, scale_factor=2, norm_type="gn"), lambda sd: {k: v * 0.01 if k.startswith("out_conv.") else v for k, v in sd.items()}
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 

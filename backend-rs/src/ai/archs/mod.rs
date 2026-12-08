@@ -15,6 +15,7 @@ mod ddcolor;
 mod ditn;
 mod drct;
 mod esrgan;
+mod femasr;
 mod fftformer;
 mod gfpgan;
 mod grl;
@@ -70,6 +71,8 @@ fn loader(id: &str) -> Option<Load> {
     Some(match id {
         "Compact" => compact::load,
         "SPAN" => span::load,
+        "FeMaSR" => femasr::load,
+        "AdaCode" => femasr::load_adacode,
         "DDColor" => ddcolor::load,
         "MAT" => mat::load,
         "LaMa" => lama::load,
