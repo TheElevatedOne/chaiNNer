@@ -142,6 +142,9 @@ def models():
     yield "moesr_ps_x2", MoESR(**me, scale=2, upsampler="pixelshuffle", upsample_dim=16), None
     yield "moesr_nc_x4", MoESR(**me, scale=4, upsampler="nearest+conv"), None
     yield "moesr_dys_x2", MoESR(**me, scale=2, upsampler="dysample"), None
+    from spandrel.architectures.DITN import DITN
+
+    yield "ditn_x2", DITN(dim=24, ITL_blocks=2, SAL_blocks=2, UFONE_blocks=1, ffn_expansion_factor=2, upscale=2), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 

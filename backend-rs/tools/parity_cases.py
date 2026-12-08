@@ -311,6 +311,7 @@ CASES = [
     ("pt_moesr_ps_x2", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:moesr_ps_x2.pth"}, 1e-3),
     ("pt_moesr_nc_x4", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:moesr_nc_x4.pth"}, 1e-3),
     ("pt_moesr_dys_x2", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:moesr_dys_x2.pth"}, 1e-3),
+    ("pt_ditn_x2", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:ditn_x2.pth"}, 1e-3),
     ("pt_load_esrgan_new", "chainner:pytorch:load_model", {0: "@models/esrgan_x4_new.pth"}),
     ("pt_load_unshuffle", "chainner:pytorch:load_model", {0: "@models/esrgan_x2_unshuffle.pth"}),
     ("pt_load_compact", "chainner:pytorch:load_model", {0: "@models/compact_x1_gray.pth"}),
