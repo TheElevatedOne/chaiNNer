@@ -260,3 +260,122 @@ pub fn load_fbcnn(sd: StateDict) -> Result<ModelDescriptor> {
     let d = Desc::sr(1, in_nc, out_nc, vec![]);
     Ok(ModelDescriptor::new("FBCNN", "FBCNN", d, Box::new(Fbcnn { nb, stride_down, up }), sd))
 }
+
+// ------------------------------------------------------------------ MoESR
+
+/// spandrel's `UniUpsample` at `pre` (method index from its MetaUpsample buffer).
+pub fn uni_upsample(p: &Params, pre: &str, x: Tensor<4>, method: usize, scale: usize, group: usize) -> Result<Tensor<4>> {
+    let c = |i: usize, x: Tensor<4>| nn::conv_same(p, &format!("{pre}.{i}"), x);
+    if scale == 1 || method == 0 {
+        return c(0, x);
+    }
+    match method {
+        1 => Ok(nn::pixel_shuffle(c(0, x)?, scale)),
+        2 => {
+            let mut x = nn::leaky(c(0, x)?, 0.01);
+            let mut i = 2;
+            if scale == 3 {
+                x = nn::pixel_shuffle(c(2, x)?, 3);
+                i = 4;
+            } else {
+                let mut s = scale;
+                while s > 1 {
+                    x = nn::pixel_shuffle(c(i, x)?, 2);
+                    i += 2;
+                    s /= 2;
+                }
+            }
+            c(i, x)
+        }
+        3 => {
+            if scale == 3 {
+                let x = nn::leaky(nn::upsample_nearest(c(0, x)?, 3), 0.2);
+                let x = nn::leaky(c(3, x)?, 0.2);
+                return c(5, x);
+            }
+            let mut x = x;
+            let n = (scale as f64).log2() as usize;
+            for k in 0..n {
+                x = nn::leaky(nn::upsample_nearest(c(3 * k, x)?, 2), 0.2);
+            }
+            let x = nn::leaky(c(3 * n, x)?, 0.2);
+            c(3 * n + 2, x)
+        }
+        4 => nn::dysample(p, &format!("{pre}.0"), x, scale, group, true),
+        m => bail!("Unknown upsampler {m}"),
+    }
+}
+
+struct MoEsr {
+    n_blocks: usize,
+    n_block: usize,
+    method: usize,
+    scale: usize,
+    group: usize,
+}
+
+fn gated_cnn(p: &Params, pre: &str, x: Tensor<4>) -> Result<Tensor<4>> {
+    let n = nn::layer_norm_c(p, &format!("{pre}.norm"), x.clone(), 1e-6)?;
+    let f = nn::conv_same(p, &format!("{pre}.fc1"), n)?;
+    let hidden = f.dims()[1] / 2;
+    let cc = p.shape(&format!("{pre}.conv.dwconv_hw.weight")).map(|s| s[0]).unwrap_or(0);
+    let conv_ch = p.shape(&format!("{pre}.fc2.weight")).map(|s| s[0]).unwrap_or(hidden); // dim
+    let g = nn::chans(f.clone(), 0, hidden);
+    let i = nn::chans(f.clone(), hidden, 2 * hidden - conv_ch);
+    let c = nn::chans(f, 2 * hidden - conv_ch, 2 * hidden);
+    // InceptionDWConv2d: identity | 3x3 | 1xk | kx1 on channel groups
+    let idn = conv_ch - 3 * cc;
+    let c = Tensor::cat(
+        vec![
+            nn::chans(c.clone(), 0, idn),
+            nn::conv_auto(p, &format!("{pre}.conv.dwconv_hw"), nn::chans(c.clone(), idn, idn + cc))?,
+            nn::conv_auto(p, &format!("{pre}.conv.dwconv_w"), nn::chans(c.clone(), idn + cc, idn + 2 * cc))?,
+            nn::conv_auto(p, &format!("{pre}.conv.dwconv_h"), nn::chans(c, idn + 2 * cc, idn + 3 * cc))?,
+        ],
+        1,
+    );
+    let y = nn::mish(nn::conv_same(p, &format!("{pre}.fc2"), nn::mish(g) * Tensor::cat(vec![i, c], 1))?);
+    let d = y.dims()[1];
+    Ok(y * p.get::<4>(&format!("{pre}.gamma"))?.reshape([1, d, 1, 1]) + x)
+}
+
+impl Network for MoEsr {
+    fn forward(&self, p: &Params, x: Tensor<4>) -> Result<Tensor<4>> {
+        let [_, _, h, w] = x.dims();
+        let x = nn::pad_reflect(x, w % 2, h % 2);
+        let x = nn::conv_same(p, "in_to_dim", x)?;
+        let mut f = x.clone();
+        for b in 0..self.n_blocks {
+            let pre = format!("blocks.{b}");
+            for i in 0..self.n_block {
+                f = gated_cnn(p, &format!("{pre}.blocks.{i}"), f)?;
+            }
+            let o = nn::leaky(nn::pixel_unshuffle(nn::conv_same(p, &format!("{pre}.msg.down.0"), f.clone())?, 2), 0.1);
+            let mut o = o;
+            for g in 0..3 {
+                o = gated_cnn(p, &format!("{pre}.msg.gated.{g}"), o)?;
+            }
+            f = nn::leaky(nn::pixel_shuffle(nn::conv_same(p, &format!("{pre}.msg.up.0"), o)?, 2), 0.1) + f;
+        }
+        let y = uni_upsample(p, "upscale", f + x, self.method, self.scale, self.group)?;
+        let [n, c, _, _] = y.dims();
+        Ok(y.slice([0..n, 0..c, 0..h * self.scale, 0..w * self.scale]))
+    }
+}
+
+pub fn load_moesr(sd: StateDict) -> Result<ModelDescriptor> {
+    let in_ch = dim(&sd, "in_to_dim.weight", 1)?;
+    let d0 = dim(&sd, "in_to_dim.weight", 0)?;
+    let n_blocks = seq_len(&sd, "blocks");
+    let n_block = seq_len(&sd, "blocks.0.blocks");
+    let meta = &sd.map.get("upscale.MetaUpsample").ok_or_else(|| anyhow::anyhow!("missing upscale.MetaUpsample"))?.data;
+    let (method, mut scale, out_ch, group) = (meta[1] as usize, meta[2] as usize, meta[4] as usize, meta[6] as usize);
+    if method == 0 {
+        scale = 1;
+    }
+    let names = ["conv", "pixelshuffledirect", "pixelshuffle", "nearest+conv", "dysample"];
+    let tags = vec![format!("{d0}dim"), format!("{n_blocks}nbs"), format!("{n_block}nb"), names.get(method).unwrap_or(&"?").to_string()];
+    let mut d = Desc::sr(scale, in_ch, out_ch, tags);
+    d.size_req = crate::ai::model::SizeReq::new(2, 1, false);
+    Ok(ModelDescriptor::new("MoESR", "MoESR", d, Box::new(MoEsr { n_blocks, n_block, method, scale, group }), sd))
+}

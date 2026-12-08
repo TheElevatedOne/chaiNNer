@@ -95,6 +95,36 @@ pub fn load_rcan(sd: StateDict) -> Result<ModelDescriptor> {
 
 // ------------------------------------------------------------------ SAFMN
 
+
+/// SAFMN `AttBlock` at `pre`.
+fn safmn_block(p: &Params, pre: &str, f: Tensor<4>) -> Result<Tensor<4>> {
+    let mut f = f;
+        let n = nn::layer_norm_c(p, &format!("{pre}.norm1"), f.clone(), 1e-6)?;
+        let [_, c, h, w] = n.dims();
+        let cd = c / 4;
+        let mut outs = vec![];
+        for i in 0..4 {
+            let xc = nn::chans(n.clone(), i * cd, (i + 1) * cd);
+            let k = format!("{pre}.safm.mfr.{i}");
+            outs.push(if i == 0 {
+                nn::dwconv(p, &k, xc)?
+            } else {
+                let s = 1 << i;
+                let pooled = max_pool2d(xc, MaxPoolOptions::new([s, s]).with_stride([s, s]));
+                let y = nn::dwconv(p, &k, pooled)?;
+                let [_, _, yh, yw] = y.dims();
+                debug_assert!(yh * s == h && yw * s == w);
+                nn::upsample_nearest(y, s)
+            });
+        }
+        let a = nn::conv(p, &format!("{pre}.safm.aggr"), Tensor::cat(outs, 1), 1, 0)?;
+        f = nn::gelu(a) * n + f;
+        let n2 = nn::layer_norm_c(p, &format!("{pre}.norm2"), f.clone(), 1e-6)?;
+        let y = nn::gelu(nn::conv_same(p, &format!("{pre}.ccm.ccm.0"), n2)?);
+        f = nn::conv(p, &format!("{pre}.ccm.ccm.2"), y, 1, 0)? + f;
+    Ok(f)
+}
+
 struct Safmn {
     blocks: usize,
     scale: usize,
@@ -105,30 +135,7 @@ impl Network for Safmn {
         let x = nn::conv_same(p, "to_feat", x)?;
         let mut f = x.clone();
         for b in 0..self.blocks {
-            let pre = format!("feats.{b}");
-            let n = nn::layer_norm_c(p, &format!("{pre}.norm1"), f.clone(), 1e-6)?;
-            let [_, c, h, w] = n.dims();
-            let cd = c / 4;
-            let mut outs = vec![];
-            for i in 0..4 {
-                let xc = nn::chans(n.clone(), i * cd, (i + 1) * cd);
-                let k = format!("{pre}.safm.mfr.{i}");
-                outs.push(if i == 0 {
-                    nn::dwconv(p, &k, xc)?
-                } else {
-                    let s = 1 << i;
-                    let pooled = max_pool2d(xc, MaxPoolOptions::new([s, s]).with_stride([s, s]));
-                    let y = nn::dwconv(p, &k, pooled)?;
-                    let [_, _, yh, yw] = y.dims();
-                    debug_assert!(yh * s == h && yw * s == w);
-                    nn::upsample_nearest(y, s)
-                });
-            }
-            let a = nn::conv(p, &format!("{pre}.safm.aggr"), Tensor::cat(outs, 1), 1, 0)?;
-            f = nn::gelu(a) * n + f;
-            let n2 = nn::layer_norm_c(p, &format!("{pre}.norm2"), f.clone(), 1e-6)?;
-            let y = nn::gelu(nn::conv_same(p, &format!("{pre}.ccm.ccm.0"), n2)?);
-            f = nn::conv(p, &format!("{pre}.ccm.ccm.2"), y, 1, 0)? + f;
+            f = safmn_block(p, &format!("feats.{b}"), f)?;
         }
         let f = f + x;
         Ok(nn::pixel_shuffle(nn::conv_same(p, "to_img.0", f)?, self.scale))
@@ -189,4 +196,41 @@ pub fn load_swift(sd: StateDict) -> Result<ModelDescriptor> {
     let ups = seq_len(&sd, "upsampler");
     let d = Desc::sr(1 << ups, in_ch, in_ch, vec![format!("{nc}nf"), format!("{blocks}nb")]);
     Ok(ModelDescriptor::new("SwiftSRGAN", "Swift-SRGAN", d, Box::new(Swift { blocks, ups }), sd))
+}
+
+// ------------------------------------------------------------------ SAFMN-BCIE
+
+struct SafmnBcie {
+    blocks: usize,
+    layers: usize,
+    factor: usize,
+}
+
+impl Network for SafmnBcie {
+    fn forward(&self, p: &Params, x: Tensor<4>) -> Result<Tensor<4>> {
+        let x = nn::conv_same(p, "to_feat.1", nn::pixel_unshuffle(x, self.factor))?;
+        let mut f = x.clone();
+        for b in 0..self.blocks {
+            let mut g = f.clone();
+            for l in 0..self.layers {
+                g = safmn_block(p, &format!("feats.{b}.layers.{l}"), g)?;
+            }
+            f = nn::conv_same(p, &format!("feats.{b}.conv"), g)? + f;
+        }
+        let f = f + x;
+        let f = nn::pixel_shuffle(nn::conv_same(p, "to_img.0", f)?, self.factor);
+        nn::conv_same(p, "to_img.2", f)
+    }
+}
+
+pub fn load_safmn_bcie(sd: StateDict) -> Result<ModelDescriptor> {
+    let d0 = dim(&sd, "to_feat.1.weight", 0)?;
+    let factor = ((dim(&sd, "to_feat.1.weight", 1)? / 3) as f64).sqrt() as usize;
+    let blocks = seq_len(&sd, "feats");
+    let layers = seq_len(&sd, "feats.0.layers");
+    let tags = vec![format!("{d0}dim"), format!("{layers}nl"), format!("{blocks}nb"), format!("{factor}uf")];
+    let mut d = Desc::sr(1, 3, 3, tags);
+    d.supports_half = false;
+    d.size_req = SizeReq::new(0, 16, false);
+    Ok(ModelDescriptor::new("SAFMNBCIE", "SAFMN BCIE", d, Box::new(SafmnBcie { blocks, layers, factor }), sd))
 }

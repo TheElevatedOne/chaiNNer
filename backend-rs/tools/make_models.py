@@ -132,6 +132,16 @@ def models():
     from spandrel.architectures.RGT import RGT
 
     yield "rgt_x2", RGT(img_size=32, embed_dim=32, depth=[3, 2], num_heads=[4, 4], mlp_ratio=2.0, upscale=2, split_size=[4, 8], c_ratio=0.5), None
+    from spandrel.architectures.SAFMNBCIE import SAFMNBCIE
+
+    yield "safmnbcie", SAFMNBCIE(dim=16, n_blocks=2, num_layers=2, upscaling_factor=2), None
+    from spandrel.architectures.MoESR import MoESR
+
+    me = dict(in_ch=3, out_ch=3, dim=32, n_blocks=1, n_block=2)
+    yield "moesr_psd_x2", MoESR(**me, scale=2, upsampler="pixelshuffledirect"), None
+    yield "moesr_ps_x2", MoESR(**me, scale=2, upsampler="pixelshuffle", upsample_dim=16), None
+    yield "moesr_nc_x4", MoESR(**me, scale=4, upsampler="nearest+conv"), None
+    yield "moesr_dys_x2", MoESR(**me, scale=2, upsampler="dysample"), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 
