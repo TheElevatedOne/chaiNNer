@@ -253,7 +253,7 @@ impl Args {
 
     pub fn opaque<T: 'static>(&self, i: usize) -> Result<&T> {
         match self.get(i) {
-            Value::Opaque(o) => o
+            Value::Opaque(o) => (**o)
                 .as_any()
                 .downcast_ref::<T>()
                 .ok_or_else(|| anyhow!("Input '{}' got the wrong kind of value", self.label(i))),

@@ -1,6 +1,7 @@
 //! chaiNNer's processing backend in Rust. Speaks the same HTTP/SSE API as the
 //! Python backend (`backend/src/run.py`), so the front-end works with either.
 
+mod ai;
 mod broadcast;
 mod executor;
 mod gpu;
@@ -28,6 +29,7 @@ Options:
   --storage-dir DIR   Directory for downloaded models and caches
   --logs-dir DIR      Accepted for compatibility with run.py (logs go to stderr)
   --list-missing      Print the nodes that are not implemented yet and exit
+  --ai-selftest       Run a tiny model on the GPU and CPU backends and exit
   --version           Print the version
   -h, --help          Show this help
 ";
@@ -40,6 +42,12 @@ fn main() -> anyhow::Result<()> {
         match a.as_str() {
             "-h" | "--help" => {
                 print!("{HELP}");
+                return Ok(());
+            }
+            "--ai-selftest" => {
+                let gpu = ai::device::smoke(&ai::device::gpu(0));
+                let cpu = ai::device::smoke(&ai::device::cpu());
+                println!("gpu {gpu} cpu {cpu} (expected 100)");
                 return Ok(());
             }
             "--version" => {

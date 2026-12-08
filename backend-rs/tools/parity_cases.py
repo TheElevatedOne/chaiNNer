@@ -248,4 +248,14 @@ CASES = [
     ("alpha_matting", "chainner:image:alpha_matting", {0: "img:rgb", 1: "img:trimap", 2: 240, 3: 15}, 2e-3),
     ("alpha_matting_rgba", "chainner:image:alpha_matting", {0: "img:rgba", 1: "img:gray", 2: 150, 3: 100}, 2e-3),
     ("chroma_matte", "chainner:image:chroma_key", {0: "img:rgb", 1: '{"kind":"rgb","values":[0.1,0.1,0.1]}', 2: 2, 4: 30, 5: 60, 6: 1, 7: 1, 8: 0}, 2e-3),
+    # pytorch (random-weight models from make_models.py; GPU float math differs from PyTorch's CPU kernels)
+    ("pt_compact_x2", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:compact_x2.pth"}, 1e-3),
+    ("pt_compact_gray_rgba", "chainner:pytorch:upscale_image", {0: "img:rgba", 1: "model:compact_x1_gray.pth"}, 1e-3),
+    ("pt_esrgan_x4", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:esrgan_x4.pth"}, 1e-3),
+    ("pt_esrgan_x4_new_tiled", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:esrgan_x4_new.pth", 4: -3, 5: 32}, 1e-3),
+    ("pt_esrgan_plus_rgb", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:esrgan_x1_plus.pth"}, 1e-3),
+    ("pt_compact_gray_gray", "chainner:pytorch:upscale_image", {0: "img:gray", 1: "model:compact_x1_gray.pth"}, 1e-3),
+    ("pt_esrgan_plus", "chainner:pytorch:upscale_image", {0: "img:gray", 1: "model:esrgan_x1_plus.pth"}, 1e-3),
+    ("pt_esrgan_unshuffle", "chainner:pytorch:upscale_image", {0: "img:rgba", 1: "model:esrgan_x2_unshuffle.pth", 7: 1}, 1e-3),
+    ("pt_esrgan_rgba_custom", "chainner:pytorch:upscale_image", {0: "img:rgba", 1: "model:esrgan_x4_rgba.pth", 2: 1, 3: 3, 6: 1}, 1e-3),
 ]

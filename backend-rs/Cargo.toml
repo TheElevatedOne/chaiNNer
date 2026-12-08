@@ -16,13 +16,17 @@ anyhow = "1"
 arboard = { version = "3", default-features = false, features = ["image-data", "wayland-data-control"] }
 axum = "0.8"
 blake2 = "0.10"
+# AI models: Burn on wgpu (Vulkan/Metal/DX12), flex for CPU mode
+burn = { version = "0.22.1", default-features = false, features = ["std", "wgpu", "flex", "fusion", "autotune"] }
+half = "2"
+safetensors = "0.6"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 base64 = "0.22"
 futures = "0.3"
 # image operations of chainner_ext (chaiNNer-rs, MIT/Apache-2.0), for identical results
 image-core = { git = "https://github.com/chaiNNer-org/chaiNNer-rs", rev = "6f6ead6064f81b4049d3deb803c9279c7950736b" }
 image-ops = { git = "https://github.com/chaiNNer-org/chaiNNer-rs", rev = "6f6ead6064f81b4049d3deb803c9279c7950736b" }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "tiff", "gif", "tga", "ico", "hdr", "exr", "dds", "qoi", "pnm", "rayon"] }
-rand = "0.9"
 rustfft = "6"
 rayon = "1"
 regex = "1"
@@ -33,7 +37,6 @@ sysinfo = "0.37"
 tiff = { version = "0.11", features = ["lzw", "deflate"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "signal", "net", "time"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
-uuid = { version = "1", features = ["v4"] }
 walkdir = "2"
 glam = "0.24"
 globset = "0.4"

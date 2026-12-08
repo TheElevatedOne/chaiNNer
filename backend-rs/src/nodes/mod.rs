@@ -1,5 +1,6 @@
 //! Node implementations, by package (like `backend/src/packages`).
 
+pub mod pytorch;
 pub mod standard;
 
 use serde_json::Value as Json;
@@ -9,10 +10,14 @@ use crate::value::Opaque;
 
 pub fn register(r: &mut Registry) {
     standard::register(r);
+    pytorch::register(r);
 }
 
 /// Broadcast data and type of package-owned values (models).
-pub fn broadcast_opaque(_v: &dyn Opaque) -> (Json, Json) {
+pub fn broadcast_opaque(v: &dyn Opaque) -> (Json, Json) {
+    if let Some(m) = v.as_any().downcast_ref::<crate::ai::model::ModelDescriptor>() {
+        return pytorch::broadcast(m);
+    }
     (Json::Null, Json::Null)
 }
 

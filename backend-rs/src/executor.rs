@@ -608,6 +608,24 @@ fn enforce_input(schema: &NodeSchema, index: usize, value: Value) -> Result<Valu
             }
         }
     }
+    if input.kind == "dropdown" {
+        if let Some(opts) = &input.options {
+            let ok = opts.iter().any(|o| match (&o["value"], &value) {
+                (Json::String(a), Value::Str(b)) => a == b,
+                (Json::Number(a), Value::Number(b)) => a.as_f64() == Some(*b),
+                (Json::Bool(a), Value::Bool(b)) => a == b,
+                _ => true,
+            });
+            if !ok {
+                let shown = match &value {
+                    Value::Number(n) => crate::broadcast::number_json(*n).to_string(),
+                    Value::Str(s) => s.clone(),
+                    v => format!("{v:?}"),
+                };
+                bail!("{shown} is not a valid option");
+            }
+        }
+    }
     match input.kind.as_str() {
         "number" | "slider" => {
             let Value::Number(n) = value else { return Ok(value) };

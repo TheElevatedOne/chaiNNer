@@ -27,6 +27,8 @@ pub struct InputSchema {
     pub value: Option<Json>,
     #[serde(rename = "type", default)]
     pub ty: Json,
+    #[serde(default)]
+    pub options: Option<Vec<Json>>,
 }
 
 impl InputSchema {

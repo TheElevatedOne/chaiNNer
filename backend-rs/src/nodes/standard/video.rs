@@ -403,7 +403,7 @@ fn save_video(ctx: &Ctx, a: Args) -> Result<Box<dyn Collector>> {
     };
     let fps = a.f64(11)?;
     let mut audio = match a.raw(12) {
-        Value::Opaque(o) => o.as_any().downcast_ref::<AudioStream>().map(|s| s.0.clone()),
+        Value::Opaque(o) => (**o).as_any().downcast_ref::<AudioStream>().map(|s| s.0.clone()),
         _ => None,
     };
     let audio_settings = a.choice(13)?;

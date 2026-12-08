@@ -12,6 +12,7 @@ Both backends must run every node, or a node whose outputs nothing uses is
 skipped and nothing gets compared:
   Rust:   CHAINNER_RUN_ALL_NODES=1 chainner-backend PORT
   Python: CHAINNER_RUN_ALL_NODES=1 PYTHONPATH=backend-rs/tools/runall python run.py PORT
+Model cases read WORKDIR/models (see make_models.py).
 A case fails when it compares nothing.
 """
 
@@ -134,6 +135,15 @@ def case_chain(sid: str, inputs: dict[int, object], images: dict[str, Path], out
             lid = f"load_{k}"
             nodes.append({"id": lid, "schemaId": "chainner:image:load", "nodeType": "regularNode",
                           "inputs": [v(str(images[val[4:]]))]})
+            over[k] = e(lid, 0)
+        elif isinstance(val, str) and val.startswith("model:"):
+            # model:<file in WORKDIR/models> loaded by the package's Load Model node
+            file = WORK / "models" / val[6:]
+            loader = {".pth": "chainner:pytorch:load_model", ".onnx": "chainner:onnx:load_model",
+                      ".param": "chainner:ncnn:load_model"}[file.suffix]
+            lid = f"loadmodel_{k}"
+            nodes.append({"id": lid, "schemaId": loader, "nodeType": "regularNode",
+                          "inputs": defaults(loader, {0: str(file)})})
             over[k] = e(lid, 0)
         else:
             over[k] = val
