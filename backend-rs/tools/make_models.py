@@ -82,6 +82,20 @@ def models():
 
     yield "omnisr_x2", OmniSR(num_feat=32, block_num=1, window_size=8, res_num=2, up_scale=2), None
     yield "omnisr_x3_nope", OmniSR(num_feat=32, block_num=2, window_size=4, res_num=1, up_scale=3, pe=False), None
+    from spandrel.architectures.DnCNN import DnCNN
+    from spandrel.architectures.DRUNet import DRUNet
+    from spandrel.architectures.RCAN import RCAN
+    from spandrel.architectures.SAFMN import SAFMN
+    from spandrel.architectures.SwiftSRGAN import SwiftSRGAN
+
+    yield "dncnn", DnCNN(in_nc=3, out_nc=3, nc=16, nb=5, act_mode="BR"), None
+    yield "fdncnn_r", DnCNN(in_nc=4, out_nc=3, nc=16, nb=4, act_mode="R", mode="FDnCNN"), None
+    yield "drunet", DRUNet(in_nc=4, out_nc=3, nc=[8, 16, 16, 32], nb=2), None
+    yield "drunet_ps_avg", DRUNet(in_nc=4, out_nc=3, nc=[8, 16, 16, 32], nb=2, downsample_mode="avgpool", upsample_mode="pixelshuffle"), None
+    yield "rcan_x2", RCAN(scale=2, n_resgroups=2, n_resblocks=2, n_feats=16, reduction=4), None
+    yield "rcan_x2_unshuffle_nonorm", RCAN(scale=2, n_resgroups=1, n_resblocks=2, n_feats=16, reduction=4, unshuffle_mod=True, norm=False), None
+    yield "safmn_x2", SAFMN(dim=16, n_blocks=2, upscaling_factor=2), None
+    yield "swift_x4", SwiftSRGAN(in_channels=3, num_channels=16, num_blocks=2, upscale_factor=4), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 

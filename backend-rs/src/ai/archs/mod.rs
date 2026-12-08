@@ -9,9 +9,11 @@ mod compact;
 mod dat;
 mod esrgan;
 mod hat;
+mod kair;
 mod omnisr;
 mod plksr;
 mod realcugan;
+mod small;
 mod span;
 mod swinir;
 pub mod util;
@@ -38,6 +40,11 @@ fn loader(id: &str) -> Option<Load> {
     Some(match id {
         "Compact" => compact::load,
         "SPAN" => span::load,
+        "RCAN" => small::load_rcan,
+        "SAFMN" => small::load_safmn,
+        "SwiftSRGAN" => small::load_swift,
+        "DnCNN" => kair::load_dncnn,
+        "DRUNet" => kair::load_drunet,
         "OmniSR" => omnisr::load,
         "RealCUGAN" => realcugan::load,
         "DAT" => dat::load,
