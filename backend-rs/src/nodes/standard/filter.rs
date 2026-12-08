@@ -195,7 +195,7 @@ fn high_pass(_: &Ctx, a: Args) -> Result<Vec<Value>> {
 fn pixelate(_: &Ctx, a: Args) -> Result<Vec<Value>> {
     let img = a.image(0)?;
     let (bx, by) = (a.usize(1)?, a.usize(2)?);
-    let (w, h, c) = img.shape();
+    let (w, h, c) = img.whc();
     let mut o = Image::new(w, h, c);
     for y0 in (0..h).step_by(by) {
         for x0 in (0..w).step_by(bx) {

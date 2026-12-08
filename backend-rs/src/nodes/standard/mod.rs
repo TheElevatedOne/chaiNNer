@@ -6,6 +6,8 @@ pub mod channel;
 pub mod compositing;
 pub mod dimension;
 pub mod filter;
+pub mod filter_misc;
+pub mod filter_more;
 pub mod modification;
 pub mod io;
 pub mod utility;
@@ -19,6 +21,8 @@ pub fn register(r: &mut Registry) {
     compositing::register(r);
     dimension::register(r);
     filter::register(r);
+    filter_misc::register(r);
+    filter_more::register(r);
     modification::register(r);
     io::register(r);
     utility::register(r);

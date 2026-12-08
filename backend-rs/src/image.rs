@@ -59,6 +59,11 @@ impl Image {
         (self.height, self.width, self.channels)
     }
 
+    /// (width, height, channels).
+    pub fn whc(&self) -> (usize, usize, usize) {
+        (self.width, self.height, self.channels)
+    }
+
     pub fn size(&self) -> (usize, usize) {
         (self.width, self.height)
     }

@@ -241,25 +241,101 @@ pub fn sep_filter(img: &Image, kx: &[f32], ky: &[f32], border: Border) -> Image 
     out
 }
 
-/// OpenCV's `getGaussianKernel(ksize, sigma, CV_32F)`.
-pub fn gaussian_kernel(ksize: usize, sigma: f64) -> Vec<f32> {
-    const SMALL: [&[f32]; 4] = [&[1.0], &[0.25, 0.5, 0.25], &[0.0625, 0.25, 0.375, 0.25, 0.0625], &[0.03125, 0.109375, 0.21875, 0.28125, 0.21875, 0.109375, 0.03125]];
-    let fixed = (ksize % 2 == 1 && ksize <= 7 && sigma <= 0.0).then(|| SMALL[ksize / 2]);
-    let sigma = if sigma > 0.0 { sigma } else { ((ksize as f64 - 1.0) * 0.5 - 1.0) * 0.3 + 0.8 };
-    let scale2 = -0.5 / (sigma * sigma);
+/// OpenCV 4.8's `getGaussianKernelBitExact` (softdouble, here IEEE double).
+pub fn gaussian_kernel_exact(n: usize, sigma: f64) -> Vec<f64> {
+    if sigma <= 0.0 {
+        let fixed: Option<&[f64]> = match n {
+            1 => Some(&[1.0]),
+            3 => Some(&[0.25, 0.5, 0.25]),
+            5 => Some(&[0.0625, 0.25, 0.375, 0.25, 0.0625]),
+            7 => Some(&[0.03125, 0.109375, 0.21875, 0.28125, 0.21875, 0.109375, 0.03125]),
+            9 => Some(&[4.0 / 256.0, 13.0 / 256.0, 30.0 / 256.0, 51.0 / 256.0, 60.0 / 256.0, 51.0 / 256.0, 30.0 / 256.0, 13.0 / 256.0, 4.0 / 256.0]),
+            _ => None,
+        };
+        if let Some(f) = fixed {
+            return f.to_vec();
+        }
+    }
+    let sigma_x = if sigma > 0.0 { sigma } else { (n as f64).mul_add(0.15, 0.35) };
+    let scale2 = -0.125 / (sigma_x * sigma_x);
+    let n2 = (n - 1) / 2;
+    let mut values = Vec::with_capacity(n2);
     let mut sum = 0f64;
-    let mut k: Vec<f32> = (0..ksize)
-        .map(|i| {
-            let x = i as f64 - (ksize as f64 - 1.0) * 0.5;
-            let t = fixed.map_or_else(|| (scale2 * x * x).exp(), |f| f[i] as f64);
-            let v = t as f32;
-            sum += v as f64;
-            v
-        })
-        .collect();
-    let inv = 1.0 / sum;
-    k.iter_mut().for_each(|v| *v = (*v as f64 * inv) as f32);
-    k
+    let mut x = 1 - n as i64;
+    for _ in 0..n2 {
+        let t = ((x * x) as f64 * scale2).exp();
+        values.push(t);
+        sum += t;
+        x += 2;
+    }
+    sum *= 2.0;
+    sum += 1.0;
+    if n % 2 == 0 {
+        sum += 1.0;
+    }
+    let mul1 = 1.0 / sum;
+    let mut r = vec![0f64; n];
+    for i in 0..n2 {
+        let t = values[i] * mul1;
+        r[i] = t;
+        r[n - 1 - i] = t;
+    }
+    r[n2] = mul1;
+    if n % 2 == 0 {
+        r[n2 + 1] = r[n2];
+    }
+    r
+}
+
+/// OpenCV's `getGaussianKernel(ksize, sigma, CV_32F)` (4.8: the bit-exact kernel as float).
+pub fn gaussian_kernel(ksize: usize, sigma: f64) -> Vec<f32> {
+    gaussian_kernel_exact(ksize, sigma).into_iter().map(|v| v as f32).collect()
+}
+
+/// The 8-bit fixed-point kernel (`getGaussianKernelFixedPoint_ED`, 8 fraction bits).
+fn gaussian_kernel_u8(n: usize, sigma: f64) -> Vec<u32> {
+    let k = gaussian_kernel_exact(n, sigma);
+    let n2 = n / 2;
+    let mut r = vec![0u32; n];
+    let mut err = 0f64;
+    let mut sum = 0i64;
+    for i in 0..n2 {
+        let adj = k[i] * 256.0 + err;
+        let v = adj.round_ties_even() as i64;
+        err = adj - v as f64;
+        r[i] = v as u32;
+        r[n - 1 - i] = v as u32;
+        sum += v;
+    }
+    r[n2] = (256 - 2 * sum) as u32;
+    r
+}
+
+/// `cv2.GaussianBlur` on a single-channel u8 image (OpenCV's bit-exact fixed-point path).
+pub fn gaussian_blur_u8(src: &[u8], w: usize, h: usize, ksize: usize, sigma: f64, border: Border) -> Vec<u8> {
+    let k = gaussian_kernel_u8(ksize, sigma);
+    let r = (ksize / 2) as isize;
+    let mut tmp = vec![0u32; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            let mut s = 0u32;
+            for (i, kv) in k.iter().enumerate() {
+                s += kv * src[y * w + border(x as isize + i as isize - r, w)] as u32;
+            }
+            tmp[y * w + x] = s.min(0xffff);
+        }
+    }
+    let mut o = vec![0u8; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            let mut s = 0u64;
+            for (i, kv) in k.iter().enumerate() {
+                s += *kv as u64 * tmp[border(y as isize + i as isize - r, h) * w + x] as u64;
+            }
+            o[y * w + x] = ((s.min(u32::MAX as u64) + (1 << 15)) >> 16).min(255) as u8;
+        }
+    }
+    o
 }
 
 /// `cv2.GaussianBlur(img, (0, 0), sigmaX, sigmaY)` for float images (sigmaY 0 = sigmaX).

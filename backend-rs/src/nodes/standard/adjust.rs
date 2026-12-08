@@ -351,8 +351,8 @@ fn threshold_adaptive(_: &Ctx, a: Args) -> Result<Vec<Value>> {
     let u8img = img.to_u8();
     let src = Image::from_data(img.width, img.height, 1, u8img.iter().map(|v| *v as f32).collect())?;
     let mean = if gaussian {
-        let k = cv::gaussian_kernel(block, 0.0);
-        cv::sep_filter(&src, &k, &k, cv::replicate)
+        let g = cv::gaussian_blur_u8(&u8img, img.width, img.height, block, 0.0, cv::replicate);
+        Image::from_data(img.width, img.height, 1, g.iter().map(|v| *v as f32).collect())?
     } else {
         cv::box_blur(&src, block, block, cv::replicate)
     };

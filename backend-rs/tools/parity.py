@@ -7,6 +7,12 @@ other outputs are compared through the types the backends broadcast.
 
 usage: python parity.py PY_URL RS_URL WORKDIR [CASE_FILTER]
   needs numpy + opencv in the Python running it (the backend's venv works).
+
+Both backends must run every node, or a node whose outputs nothing uses is
+skipped and nothing gets compared:
+  Rust:   CHAINNER_RUN_ALL_NODES=1 chainner-backend PORT
+  Python: CHAINNER_RUN_ALL_NODES=1 PYTHONPATH=backend-rs/tools/runall python run.py PORT
+A case fails when it compares nothing.
 """
 
 from __future__ import annotations
@@ -109,7 +115,7 @@ def run(url: str, data: list[dict]) -> tuple[dict, dict]:
         resp = json.load(urllib.request.urlopen(req, timeout=300))
     except urllib.error.HTTPError as err:
         resp = json.load(err)
-    time.sleep(0.3)
+    time.sleep(1.5)
     stop.set()
     return resp, types
 
@@ -176,16 +182,23 @@ def compare(name: str, sid: str, inputs: dict[int, object], images, tol: float) 
             ok = False
         msgs.append(f"{f.name}: max {mx:.2e} mean {mean:.2e}")
     pnode, rnode = pt.get("node", {}), rt.get("node", {})
+    compared = 0
     for k in sorted(set(pnode) | set(rnode)):
         a, b = pnode.get(k), rnode.get(k)
         if a is None or (isinstance(a, dict) and a.get("name") == "Image"):
             continue
+        compared += 1
         if a != b:
             if isinstance(a, dict) and isinstance(b, dict) and a.get("type") == b.get("type") == "numeric-literal":
                 if abs(float(a["value"]) - float(b["value"])) <= 1e-9 * max(1, abs(float(a["value"]))):
                     continue
             ok = False
             msgs.append(f"output {k}: py {json.dumps(a)[:80]} rs {json.dumps(b)[:80]}")
+    if compared:
+        msgs.append(f"{compared} other outputs compared")
+    if not msgs:
+        ok = False
+        msgs.append("nothing compared (is CHAINNER_RUN_ALL_NODES=1 set on both backends?)")
     print(f"{'OK  ' if ok else 'FAIL'} {name}: " + "; ".join(msgs))
     return ok
 

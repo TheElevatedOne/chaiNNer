@@ -142,7 +142,7 @@ impl Chain {
                 Imp::Collector(_) => collectors.push(id.clone()),
                 Imp::Generator(_) => bail!("Nested sequences are not supported"),
                 Imp::Regular(_) => {
-                    if n.schema.has_side_effects {
+                    if n.schema.has_side_effects || run_all_nodes() {
                         outputs.push(id.clone());
                     }
                     stack.extend(self.targets(&id).iter().map(|(t, _, _)| t.clone()));
@@ -263,7 +263,7 @@ impl Executor {
         let parents = self.chain.parent_iterators()?;
         for id in self.chain.order.clone() {
             let n = &self.chain.nodes[&id];
-            if !parents.contains_key(&id) && n.schema.has_side_effects && matches!(n.imp, Imp::Regular(_)) {
+            if !parents.contains_key(&id) && (n.schema.has_side_effects || run_all_nodes()) && matches!(n.imp, Imp::Regular(_)) {
                 self.control.check()?;
                 self.process(&id)?;
             }
@@ -663,4 +663,11 @@ fn error_inputs(schema: &NodeSchema, args: &Args) -> Map<String, Json> {
         .zip(&args.values)
         .map(|(i, v)| (i.id.to_string(), v.to_error_json()))
         .collect()
+}
+
+/// Test hook (`CHAINNER_RUN_ALL_NODES=1`): run every node, not only those with
+/// side effects, so the parity harness sees each node's broadcast.
+fn run_all_nodes() -> bool {
+    static V: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("CHAINNER_RUN_ALL_NODES").is_some_and(|v| v == "1"));
+    *V
 }
