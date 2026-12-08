@@ -13,6 +13,7 @@ mod kair;
 mod omnisr;
 mod plksr;
 mod realcugan;
+mod restore;
 mod small;
 mod span;
 mod swinir;
@@ -40,6 +41,9 @@ fn loader(id: &str) -> Option<Load> {
     Some(match id {
         "Compact" => compact::load,
         "SPAN" => span::load,
+        "NAFNet" => restore::load_nafnet,
+        "MoSR" => restore::load_mosr,
+        "FBCNN" => restore::load_fbcnn,
         "RCAN" => small::load_rcan,
         "SAFMN" => small::load_safmn,
         "SwiftSRGAN" => small::load_swift,

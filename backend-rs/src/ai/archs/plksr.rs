@@ -3,7 +3,6 @@
 use anyhow::{Result, bail};
 use burn::tensor::Tensor;
 use burn::tensor::activation::sigmoid;
-use burn::tensor::ops::{GridSampleOptions, GridSamplePaddingMode, InterpolateMode};
 
 use super::util::{dim, seq_len};
 use crate::ai::model::{Desc, ModelDescriptor, Network, Params};
@@ -85,31 +84,6 @@ impl Plksr {
         }
         Ok(x + skip)
     }
-
-    fn dysample(&self, p: &Params, x: Tensor<4>, groups: usize, end_conv: bool) -> Result<Tensor<4>> {
-        let s = self.scale;
-        let [b, c, h, w] = x.dims();
-        let dev = x.device();
-        let init = p.get::<4>("to_img.init_pos")?;
-        let offset = nn::conv(p, "to_img.offset", x.clone(), 1, 0)? * sigmoid(nn::conv(p, "to_img.scope", x.clone(), 1, 0)?) * 0.5 + init;
-        let k = offset.dims()[1] / 2;
-        let offset = offset.reshape([b, 2, k, h, w]);
-        // coords[0] = x + 0.5 (along W), coords[1] = y + 0.5
-        let cw = nn::floats((0..w).map(|i| i as f32 + 0.5).collect(), &dev, x.dtype());
-        let ch = nn::floats((0..h).map(|i| i as f32 + 0.5).collect(), &dev, x.dtype());
-        let cx = cw.reshape([1, 1, 1, 1, w]).expand([1, 1, 1, h, w]);
-        let cy = ch.reshape([1, 1, 1, h, 1]).expand([1, 1, 1, h, w]);
-        let coords = Tensor::cat(vec![cx, cy], 1);
-        let norm = nn::floats(vec![w as f32, h as f32], &dev, x.dtype()).reshape([1, 2, 1, 1, 1]);
-        let coords = (coords + offset) * 2.0 / norm - 1.0;
-        let coords = nn::pixel_shuffle(coords.reshape([b, 2 * k, h, w]), s)
-            .reshape([b, 2, k / (s * s), s * h, s * w])
-            .permute([0, 2, 3, 4, 1])
-            .reshape([b * groups, s * h, s * w, 2]);
-        let opts = GridSampleOptions::new(InterpolateMode::Bilinear).with_padding_mode(GridSamplePaddingMode::Border).with_align_corners(false);
-        let out = x.reshape([b * groups, c / groups, h, w]).grid_sample_2d(coords, opts).reshape([b, c, s * h, s * w]);
-        if end_conv { nn::conv(p, "to_img.end_conv", out, 1, 0) } else { Ok(out) }
-    }
 }
 
 impl Network for Plksr {
@@ -123,7 +97,7 @@ impl Network for Plksr {
         let last = if self.real { self.n_blocks + 2 } else { self.n_blocks + 1 };
         let f = same(p, &format!("feats.{last}"), f)? + rep;
         match self.dysample {
-            Some((groups, end)) => self.dysample(p, f, groups, end),
+            Some((groups, end)) => nn::dysample(p, "to_img", f, self.scale, groups, end),
             None => Ok(nn::pixel_shuffle(f, self.scale)),
         }
     }

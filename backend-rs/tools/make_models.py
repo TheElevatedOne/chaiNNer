@@ -66,7 +66,7 @@ def models():
 
     hat = dict(img_size=32, embed_dim=24, depths=[2, 2], num_heads=[2, 3], window_size=8, mlp_ratio=2.0, num_feat=16, squeeze_factor=4)
     yield "hat_x2", HAT(**hat, upscale=2, compress_ratio=3), None
-    yield "hat_x3_ov", HAT(**{**hat, "window_size": 4, "img_size": 16}, upscale=3, compress_ratio=6, overlap_ratio=0.25), None
+    yield "hat_x3_ov", HAT(**hat, upscale=3, compress_ratio=6, overlap_ratio=0.25), None
     from spandrel.architectures.DAT import DAT
 
     dat = dict(img_size=32, embed_dim=32, split_size=[4, 8], depth=[3, 2], num_heads=[4, 4], expansion_factor=2.0)
@@ -89,13 +89,22 @@ def models():
     from spandrel.architectures.SwiftSRGAN import SwiftSRGAN
 
     yield "dncnn", DnCNN(in_nc=3, out_nc=3, nc=16, nb=5, act_mode="BR"), None
-    yield "fdncnn_r", DnCNN(in_nc=4, out_nc=3, nc=16, nb=4, act_mode="R", mode="FDnCNN"), None
+    yield "fdncnn_r", DnCNN(in_nc=4, out_nc=3, nc=16, nb=8, act_mode="R", mode="FDnCNN"), None
     yield "drunet", DRUNet(in_nc=4, out_nc=3, nc=[8, 16, 16, 32], nb=2), None
     yield "drunet_ps_avg", DRUNet(in_nc=4, out_nc=3, nc=[8, 16, 16, 32], nb=2, downsample_mode="avgpool", upsample_mode="pixelshuffle"), None
     yield "rcan_x2", RCAN(scale=2, n_resgroups=2, n_resblocks=2, n_feats=16, reduction=4), None
     yield "rcan_x2_unshuffle_nonorm", RCAN(scale=2, n_resgroups=1, n_resblocks=2, n_feats=16, reduction=4, unshuffle_mod=True, norm=False), None
     yield "safmn_x2", SAFMN(dim=16, n_blocks=2, upscaling_factor=2), None
     yield "swift_x4", SwiftSRGAN(in_channels=3, num_channels=16, num_blocks=2, upscale_factor=4), None
+    from spandrel.architectures.FBCNN import FBCNN
+    from spandrel.architectures.MoSR import MoSR
+    from spandrel.architectures.NAFNet import NAFNet
+
+    yield "nafnet", NAFNet(img_channel=3, width=8, middle_blk_num=1, enc_blk_nums=[1, 1], dec_blk_nums=[1, 1]), None
+    yield "mosr_x2", MoSR(in_ch=3, out_ch=3, upscale=2, n_block=2, dim=16), None
+    yield "mosr_gps_x2", MoSR(in_ch=3, out_ch=3, upscale=2, n_block=1, dim=16, upsampler="gps", conv_ratio=0.5), None
+    yield "mosr_dys_x2", MoSR(in_ch=3, out_ch=3, upscale=2, n_block=1, dim=16, upsampler="dys"), None
+    yield "fbcnn", FBCNN(in_nc=3, out_nc=3, nc=[8, 16, 16, 512], nb=2), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 

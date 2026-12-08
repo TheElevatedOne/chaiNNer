@@ -206,3 +206,40 @@ pub fn conv_t(p: &Params, name: &str, x: Tensor<4>, stride: usize, padding: usiz
     let b = p.opt::<1>(&format!("{name}.bias"))?;
     Ok(module::conv_transpose2d(x, w, b, ConvTransposeOptions::new([stride, stride], [padding, padding], [0, 0], [1, 1], 1)))
 }
+
+/// spandrel's `DySample` upsampler at `pre`.
+pub fn dysample(p: &Params, pre: &str, x: Tensor<4>, s: usize, groups: usize, end_conv: bool) -> Result<Tensor<4>> {
+    let [b, c, h, w] = x.dims();
+    let dev = x.device();
+    let init = p.get::<4>(&format!("{pre}.init_pos"))?;
+    let offset = conv(p, &format!("{pre}.offset"), x.clone(), 1, 0)? * activation::sigmoid(conv(p, &format!("{pre}.scope"), x.clone(), 1, 0)?) * 0.5 + init;
+    let k = offset.dims()[1] / 2;
+    let offset = offset.reshape([b, 2, k, h, w]);
+    // coords[0] = x + 0.5 (along W), coords[1] = y + 0.5
+    let cw = floats((0..w).map(|i| i as f32 + 0.5).collect(), &dev, x.dtype());
+    let ch = floats((0..h).map(|i| i as f32 + 0.5).collect(), &dev, x.dtype());
+    let cx = cw.reshape([1, 1, 1, 1, w]).expand([1, 1, 1, h, w]);
+    let cy = ch.reshape([1, 1, 1, h, 1]).expand([1, 1, 1, h, w]);
+    let coords = Tensor::cat(vec![cx, cy], 1);
+    let norm = floats(vec![w as f32, h as f32], &dev, x.dtype()).reshape([1, 2, 1, 1, 1]);
+    let coords = (coords + offset) * 2.0 / norm - 1.0;
+    let coords = pixel_shuffle(coords.reshape([b, 2 * k, h, w]), s)
+        .reshape([b, 2, k / (s * s), s * h, s * w])
+        .permute([0, 2, 3, 4, 1])
+        .reshape([b * groups, s * h, s * w, 2]);
+    let opts = burn::tensor::ops::GridSampleOptions::new(InterpolateMode::Bilinear).with_padding_mode(burn::tensor::ops::GridSamplePaddingMode::Border).with_align_corners(false);
+    let out = x.reshape([b * groups, c / groups, h, w]).grid_sample_2d(coords, opts).reshape([b, c, s * h, s * w]);
+    if end_conv { conv(p, &format!("{pre}.end_conv"), out, 1, 0) } else { Ok(out) }
+}
+
+
+/// Conv with same padding whose group count comes from the weight shape
+/// (`in_channels / weight.shape[1]`), for depthwise / grouped convs.
+pub fn conv_auto(p: &Params, name: &str, x: Tensor<4>) -> Result<Tensor<4>> {
+    let s = p.shape(&format!("{name}.weight")).map(|s| s.to_vec()).unwrap_or_default();
+    let groups = x.dims()[1] / s.get(1).copied().unwrap_or(1).max(1);
+    let (kh, kw) = (s.get(2).copied().unwrap_or(1), s.get(3).copied().unwrap_or(1));
+    let w = p.get::<4>(&format!("{name}.weight"))?;
+    let b = p.opt::<1>(&format!("{name}.bias"))?;
+    Ok(module::conv2d(x, w, b, ConvOptions::new([1, 1], [kh / 2, kw / 2], [1, 1], groups)))
+}
