@@ -304,6 +304,7 @@ CASES = [
     ("pt_srformer_direct_x3", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:srformer_direct_x3.pth"}, 1e-3),
     ("pt_atd_x2", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:atd_x2.pth"}, 1e-3),
     ("pt_atd_direct_x3", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:atd_direct_x3.pth"}, 1e-3),
+    ("pt_scunet", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:scunet.pth"}, 1e-3),
     ("pt_load_esrgan_new", "chainner:pytorch:load_model", {0: "@models/esrgan_x4_new.pth"}),
     ("pt_load_unshuffle", "chainner:pytorch:load_model", {0: "@models/esrgan_x2_unshuffle.pth"}),
     ("pt_load_compact", "chainner:pytorch:load_model", {0: "@models/compact_x1_gray.pth"}),
