@@ -23,6 +23,7 @@ pub fn register(r: &mut Registry) {
     r.regular("chainner:image:is_grayscale", is_grayscale);
     r.regular("chainner:image:palette_from_image", palette_from_image);
     r.regular("chainner:image:pick_color", pick_color);
+    r.regular("chainner:image:inpaint", inpaint);
 }
 
 // ------------------------------------------------------------------ numpy helpers
@@ -795,4 +796,16 @@ fn pick_color(_: &Ctx, a: Args) -> Result<Vec<Value>> {
     let px = img.px(x as usize, y as usize).to_vec();
     ensure!(matches!(px.len(), 1 | 3 | 4), "Unsupported number of channels: {}", px.len());
     out([Value::Color(Color(px))])
+}
+
+fn inpaint(_: &Ctx, a: Args) -> Result<Vec<Value>> {
+    let (img, mask) = (a.image(0)?, a.image(1)?);
+    ensure!((img.width, img.height) == (mask.width, mask.height), "Input image and mask must have the same resolution");
+    ensure!(matches!(img.channels, 1 | 3), "8-bit, 16-bit unsigned or 32-bit float 1-channel and 8-bit 3-channel input/output images are supported");
+    ensure!(mask.channels == 1, "The mask must be 8-bit 1-channel image");
+    let u = pil::to_u8(&img);
+    let m = pil::to_u8(&mask);
+    let telea = a.i64(2)? == 1;
+    let data = crate::ops::inpaint::inpaint(&u.data, &m.data, img.width, img.height, img.channels, a.f64(3)?, telea);
+    out([Value::image(pil::from_u8(&pil::U8 { data, ..u }))])
 }

@@ -48,6 +48,9 @@ def make_images() -> dict[str, Path]:
         "rgb": rgb,
         "rgba": np.concatenate([rgb, alpha], axis=2),
         "gray": rgb.mean(axis=2, keepdims=True),
+        # sparse holes (a disc, a line, scattered dots) for inpainting
+        "mask": (((x - 30) ** 2 + (y - 25) ** 2 < 64) | (np.abs(x - 2 * y) < 1) | (noise[..., :1].squeeze() > 0.97))
+        .astype(np.float32)[..., None],
     }
     paths = {}
     for k, v in imgs.items():

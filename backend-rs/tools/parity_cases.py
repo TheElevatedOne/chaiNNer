@@ -240,4 +240,8 @@ CASES = [
     ("normalgen_gauss", "chainner:image:normal_generator", {0: "img:rgb", 1: 0, 2: 1, 6: "multi-gauss", 7: 1, 8: 0.5, 9: 0.3, 17: "one"}),
     ("metal_to_spec", "chainner:image:metal_to_specular", {0: "img:rgba", 1: "img:gray", 2: "img:gray"}),
     ("spec_to_metal", "chainner:image:specular_to_metal", {0: "img:rgb", 1: "img:rgb", 3: 20, 4: 45}),
+    ("inpaint_telea_rgb", "chainner:image:inpaint", {0: "img:rgb", 1: "img:mask", 2: 1, 3: 5}),
+    ("inpaint_ns_rgb", "chainner:image:inpaint", {0: "img:rgb", 1: "img:mask", 2: 0, 3: 3}),
+    ("inpaint_telea_gray", "chainner:image:inpaint", {0: "img:gray", 1: "img:mask", 2: 1, 3: 2}),
+    ("inpaint_ns_gray", "chainner:image:inpaint", {0: "img:gray", 1: "img:mask", 2: 0, 3: 7}),
 ]
