@@ -201,6 +201,9 @@ def models():
     rs = dict(inp_channels=3, out_channels=3, dim=16, num_blocks=[1, 1, 1, 2], num_refinement_blocks=1, heads=[1, 2, 4, 8], ffn_expansion_factor=2.66)
     yield "restormer", Restormer(**rs, bias=False, LayerNorm_type="WithBias"), None
     yield "restormer_biasfree", Restormer(**rs, bias=True, LayerNorm_type="BiasFree"), None
+    from spandrel_extra_arches.architectures.MPRNet import MPRNet
+
+    yield "mprnet", MPRNet(in_c=3, out_c=3, n_feat=16, scale_unetfeats=8, scale_orsnetfeats=8, num_cab=2, kernel_size=3, reduction=4, bias=False), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 
