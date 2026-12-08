@@ -18,6 +18,7 @@ pub fn register(r: &mut Registry) {
     r.regular("chainner:pytorch:upscale_image", upscale_image);
     r.regular("chainner:pytorch:upscale_face", upscale_face);
     r.regular("chainner:pytorch:inpaint", inpaint);
+    r.regular("chainner:pytorch:wavelet_color_fix", wavelet_color_fix);
     r.regular("chainner:pytorch:model_dim", model_dim);
     r.regular("chainner:pytorch:interpolate_models", interpolate_models);
     r.regular("chainner:pytorch:save_model", save_model);
@@ -208,6 +209,36 @@ fn inpaint(ctx: &Ctx, a: Args) -> Result<Vec<Value>> {
     ensure!((img.width, img.height) == (mask.width, mask.height), "Input image and mask must have the same resolution");
     let exec = exec(ctx);
     out([Value::image(crate::ai::upscale::inpaint(model, &exec, &img, &mask)?)])
+}
+
+fn wavelet_color_fix(ctx: &Ctx, a: Args) -> Result<Vec<Value>> {
+    use burn::tensor::Tensor;
+    use burn::tensor::module::conv2d;
+    use burn::tensor::ops::{ConvOptions, PadMode};
+    let target = a.image(0)?;
+    let source = a.image(1)?;
+    let levels = a.usize(2)?;
+    let src = crate::ops::resize::resize_image(&source, target.width, target.height, Some(crate::ops::resize::Filter::Box), false, false)?;
+    let exec = exec(ctx);
+    let dt = burn::tensor::DType::F32;
+    let blur = |x: Tensor<4>, r: usize| {
+        let k: Vec<f32> = [0.0625, 0.125, 0.0625, 0.125, 0.25, 0.125, 0.0625, 0.125, 0.0625].repeat(3);
+        let k = Tensor::<4>::from_data(burn::tensor::TensorData::new(k, [3, 1, 3, 3]), burn::tensor::TensorCreationOptions::new(x.device()).with_dtype(dt));
+        conv2d(x.pad((r, r, r, r), PadMode::Edge), k, None, ConvOptions::new([1, 1], [0, 0], [r, r], 3))
+    };
+    let decompose = |mut img: Tensor<4>| {
+        let mut high = img.zeros_like();
+        let mut low = img.clone();
+        for i in 0..levels {
+            low = blur(img.clone(), 1 << i);
+            high = high + (img - low.clone());
+            img = low.clone();
+        }
+        (high, low)
+    };
+    let (high, _) = decompose(crate::ai::upscale::to_tensor(&target, &exec.device, dt));
+    let (_, low) = decompose(crate::ai::upscale::to_tensor(&src, &exec.device, dt));
+    out([Value::image(crate::ai::upscale::from_tensor(high + low)?)])
 }
 
 fn channel_name(c: usize) -> String {

@@ -354,6 +354,8 @@ CASES = [
     ("pt_femasr_x4", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:femasr_x4.pth"}, 1e-3),
     ("pt_femasr_hq", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:femasr_hq.pth"}, 1e-3),
     ("pt_adacode_x2", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:adacode_x2.pth"}, 1e-3),
+    ("pt_wavelet", "chainner:pytorch:wavelet_color_fix", {0: "img:rgb", 1: "img:face", 2: 5}, 2e-5),
+    ("pt_wavelet_2", "chainner:pytorch:wavelet_color_fix", {0: "img:face", 1: "img:rgb", 2: 2}, 2e-5),
     ("pt_load_esrgan_new", "chainner:pytorch:load_model", {0: "@models/esrgan_x4_new.pth"}),
     ("pt_load_unshuffle", "chainner:pytorch:load_model", {0: "@models/esrgan_x2_unshuffle.pth"}),
     ("pt_load_compact", "chainner:pytorch:load_model", {0: "@models/compact_x1_gray.pth"}),
