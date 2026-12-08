@@ -17,6 +17,7 @@ pub fn register(r: &mut Registry) {
     r.regular("chainner:pytorch:load_model", load_model);
     r.regular("chainner:pytorch:upscale_image", upscale_image);
     r.regular("chainner:pytorch:upscale_face", upscale_face);
+    r.regular("chainner:pytorch:inpaint", inpaint);
     r.regular("chainner:pytorch:model_dim", model_dim);
     r.regular("chainner:pytorch:interpolate_models", interpolate_models);
     r.regular("chainner:pytorch:save_model", save_model);
@@ -198,6 +199,15 @@ fn upscale_face(ctx: &Ctx, a: Args) -> Result<Vec<Value>> {
     let res = crate::ai::face::upscale_face(&fa, &img, background.as_deref(), &|| ctx.check())
         .map_err(|e| anyhow::anyhow!("Failed to run Face Upscale. ({e:#})"))?;
     out([Value::image(res)])
+}
+
+fn inpaint(ctx: &Ctx, a: Args) -> Result<Vec<Value>> {
+    let img = a.image(0)?;
+    let mask = a.image(1)?;
+    let model = purpose_arg(&a, 2, &["Inpainting"], "Expected an Inpainting model.")?;
+    ensure!((img.width, img.height) == (mask.width, mask.height), "Input image and mask must have the same resolution");
+    let exec = exec(ctx);
+    out([Value::image(crate::ai::upscale::inpaint(model, &exec, &img, &mask)?)])
 }
 
 fn channel_name(c: usize) -> String {

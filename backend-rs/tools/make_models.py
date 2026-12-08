@@ -220,6 +220,9 @@ def models():
     from spandrel_extra_arches.architectures.CodeFormer import CodeFormer
 
     yield "codeformer", CodeFormer(), None
+    from spandrel.architectures.LaMa import LaMa
+
+    yield "lama", LaMa(in_nc=4, out_nc=3), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 

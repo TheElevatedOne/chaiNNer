@@ -267,3 +267,33 @@ pub fn upscale_tiled(model: &ModelDescriptor, exec: &Exec, img: &Image, tile_siz
     let t = tiler(model, exec, img, tile_size);
     auto_split(img, &mut |tile| run_model(model, exec, tile), t, progress)
 }
+
+/// `inpaint` of `inpaint.py` through spandrel's `MaskedImageModelDescriptor`.
+pub fn inpaint(model: &ModelDescriptor, exec: &Exec, img: &Image, mask: &Image) -> Result<Image> {
+    let (w, h) = (img.width, img.height);
+    let (pw, ph) = model.size_req.padding(w, h);
+    let pad = |i: &Image| {
+        if pw > 0 || ph > 0 {
+            copy_make_border(i, Padding { top: 0, left: 0, right: pw, bottom: ph }, Some(crate::ops::cv::reflect101), &[])
+        } else {
+            i.clone()
+        }
+    };
+    let mut bin = mask.clone();
+    bin.data.iter_mut().for_each(|v| *v = if *v > 0.5 { 1.0 } else { 0.0 });
+    let dtype = exec.dtype(model);
+    let r = std::panic::catch_unwind(AssertUnwindSafe(|| -> Result<Image> {
+        let p = model.params(&exec.device, dtype);
+        let x = to_tensor(&pad(img), &exec.device, dtype);
+        let m = to_tensor(&pad(&bin), &exec.device, dtype);
+        from_tensor(model.net.forward_masked(&p, x, m)?.clamp(0.0, 1.0))
+    }));
+    let out = match r {
+        Ok(o) => o?,
+        Err(panic) => {
+            let msg = panic.downcast_ref::<String>().cloned().or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+            bail!("The model crashed: {msg}");
+        }
+    };
+    Ok(if pw > 0 || ph > 0 { out.crop(0, 0, w, h) } else { out })
+}

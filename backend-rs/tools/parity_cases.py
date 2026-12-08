@@ -345,6 +345,7 @@ CASES = [
     ("pt_face_restoreformer", "chainner:pytorch:upscale_face", {0: "img:face", 1: "model:restoreformer.pth", 3: 2}, 3 / 255),
     ("pt_codeformer", "chainner:pytorch:upscale_face", {0: "img:face", 1: "model:codeformer.pth", 3: 2, 4: 0.7}, 3 / 255),
     ("pt_codeformer_w0", "chainner:pytorch:upscale_face", {0: "img:face", 1: "model:codeformer.pth", 3: 1, 4: 0.0}, 3 / 255),
+    ("pt_inpaint_lama", "chainner:pytorch:inpaint", {0: "img:rgb", 1: "img:mask", 2: "model:lama.pth"}, 1e-3),
     ("pt_load_esrgan_new", "chainner:pytorch:load_model", {0: "@models/esrgan_x4_new.pth"}),
     ("pt_load_unshuffle", "chainner:pytorch:load_model", {0: "@models/esrgan_x2_unshuffle.pth"}),
     ("pt_load_compact", "chainner:pytorch:load_model", {0: "@models/compact_x1_gray.pth"}),

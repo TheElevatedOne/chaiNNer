@@ -99,6 +99,11 @@ pub trait Network: Send + Sync {
     fn forward_face(&self, p: &Params, x: Tensor<4>, _weight: f64) -> Result<Tensor<4>> {
         self.forward(p, x)
     }
+
+    /// Inpainting models: `model(image, mask)` with a binary mask.
+    fn forward_masked(&self, _p: &Params, _img: Tensor<4>, _mask: Tensor<4>) -> Result<Tensor<4>> {
+        anyhow::bail!("Expected an Inpainting model.")
+    }
 }
 
 pub struct ModelDescriptor {
