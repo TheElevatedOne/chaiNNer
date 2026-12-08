@@ -214,6 +214,9 @@ def models():
 
     # StyleConv noise weights zeroed: the noise is random on every run
     yield "gfpgan", GFPGAN(out_size=512, num_style_feat=512, channel_multiplier=2, decoder_load_path=None, fix_decoder=False, num_mlp=8, input_is_latent=True, different_w=True, narrow=1, sft_half=True), lambda sd: {k: v * 0 if v.shape == (1,) and k.startswith("stylegan_decoder.") else v for k, v in sd.items()}
+    from spandrel.architectures.RestoreFormer import RestoreFormer
+
+    yield "restoreformer", RestoreFormer(), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 

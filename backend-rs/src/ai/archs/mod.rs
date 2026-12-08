@@ -30,6 +30,7 @@ mod omnisr;
 mod plksr;
 mod realcugan;
 mod restore;
+mod restoreformer;
 mod restormer;
 mod retinexformer;
 mod rgt;
@@ -65,6 +66,7 @@ fn loader(id: &str) -> Option<Load> {
     Some(match id {
         "Compact" => compact::load,
         "SPAN" => span::load,
+        "RestoreFormer" => restoreformer::load,
         "GFPGAN" => gfpgan::load,
         "M3SNet" => m3snet::load,
         "MIRNet2" => mirnet2::load,

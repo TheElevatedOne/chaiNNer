@@ -149,9 +149,16 @@ pub fn model_arg(a: &Args, i: usize) -> Result<&ModelDescriptor> {
     a.opaque::<ModelDescriptor>(i)
 }
 
+/// `ModelInput.enforce` with a set of purposes.
+pub fn purpose_arg<'a>(a: &'a Args, i: usize, purposes: &[&str], msg: &str) -> Result<&'a ModelDescriptor> {
+    let m = model_arg(a, i)?;
+    anyhow::ensure!(purposes.contains(&m.purpose), "{msg}");
+    Ok(m)
+}
+
 fn upscale_image(ctx: &Ctx, a: Args) -> Result<Vec<Value>> {
     let img = a.image(0)?;
-    let model = model_arg(&a, 1)?;
+    let model = purpose_arg(&a, 1, &["SR", "Restoration"], "Expected a Super-Resolution or Restoration model.")?;
     let use_custom = a.bool(2)?;
     let mut scale = a.usize(3)?;
     let tile = a.i64(4)?;
@@ -182,7 +189,7 @@ fn upscale_image(ctx: &Ctx, a: Args) -> Result<Vec<Value>> {
 
 fn upscale_face(ctx: &Ctx, a: Args) -> Result<Vec<Value>> {
     let img = a.image(0)?;
-    let model = model_arg(&a, 1)?;
+    let model = purpose_arg(&a, 1, &["FaceSR"], "Expected a Face Super-Resolution model.")?;
     let background = a.opt_image(2)?;
     let scale = a.usize(3)?;
     let weight = a.opt_f64(4)?.unwrap_or(0.7);
