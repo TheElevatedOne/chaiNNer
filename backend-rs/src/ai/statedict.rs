@@ -567,7 +567,7 @@ fn canonicalize(v: Val) -> Result<StateDict> {
 pub fn load_file(path: &Path) -> Result<StateDict> {
     let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     let v = match ext.as_str() {
-        "pth" | "ckpt" | "pt" => load_pth(path)?,
+        "pth" | "ckpt" | "pt" | "pkl" => load_pth(path)?,
         "safetensors" => load_safetensors(path)?,
         e => bail!("Unsupported model file extension .{e}. Please try a supported model type."),
     };

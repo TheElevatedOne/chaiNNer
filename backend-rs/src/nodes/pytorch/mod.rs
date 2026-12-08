@@ -9,6 +9,7 @@ use serde_json::{Value as Json, json};
 use crate::ai::model::{ModelDescriptor, Tiling};
 use crate::ai::upscale::{Exec, basic_upscale, upscale_tiled};
 use crate::ai::{archs, device, statedict};
+use crate::image::Image;
 use crate::node::{Ctx, Registry, out};
 use crate::nodes::standard::io::split_file_path;
 use crate::value::{Args, Value};
@@ -20,6 +21,7 @@ pub fn register(r: &mut Registry) {
     r.regular("chainner:pytorch:inpaint", inpaint);
     r.regular("chainner:pytorch:wavelet_color_fix", wavelet_color_fix);
     r.regular("chainner:pytorch:guided_upscale", guided_upscale);
+    r.regular("chainner:pytorch:image_align_rife", align_image);
     r.regular("chainner:pytorch:model_dim", model_dim);
     r.regular("chainner:pytorch:interpolate_models", interpolate_models);
     r.regular("chainner:pytorch:save_model", save_model);
@@ -250,6 +252,30 @@ fn guided_upscale(ctx: &Ctx, a: Args) -> Result<Vec<Value>> {
     let mode = if a.i64(3)? == 1 { SplitMode::Rgb } else { SplitMode::Lab };
     let exec = exec(ctx);
     out([Value::image(guided_upscale(&source, &guide, iterations, mode, &exec.device, &|| ctx.check())?)])
+}
+
+fn align_image(ctx: &Ctx, a: Args) -> Result<Vec<Value>> {
+    use crate::ai::upscale::{from_tensor, to_tensor};
+    let clip = a.image(0)?;
+    let reference = a.image(1)?;
+    let mask = a.opt_image(2)?;
+    let precision = a.i64(3)?;
+    let wide = a.bool(4)?;
+    let lq = a.bool(5)?;
+    let exec = exec(ctx);
+    let dt = burn::tensor::DType::F32;
+    let fclip = to_tensor(&clip, &exec.device, dt);
+    let fref = to_tensor(&reference, &exec.device, dt);
+    let fmask = mask.map(|m| {
+        let g = Image::from_data(m.width, m.height, 1, m.data.chunks(m.channels).map(|p| p[0]).collect()).unwrap();
+        to_tensor(&g, &exec.device, dt)
+    });
+    let y = if wide {
+        crate::ai::xfeat::align_wide(ctx.storage_dir, &exec.device, fclip, fref, fmask, precision, lq)?
+    } else {
+        crate::ai::rife::align(ctx.storage_dir, &exec.device, fclip, fref, fmask, precision, lq)?
+    };
+    out([Value::image(from_tensor(y)?)])
 }
 
 fn channel_name(c: usize) -> String {

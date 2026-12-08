@@ -62,6 +62,10 @@ def make_images() -> dict[str, Path]:
         f = cv2.imread(str(face), cv2.IMREAD_COLOR).astype(np.float32) / 255
         imgs["face"] = cv2.resize(f, (192, 192), interpolation=cv2.INTER_AREA)
         imgs["face_small"] = cv2.resize(f, (48, 48), interpolation=cv2.INTER_AREA)
+        # a slightly rotated, shifted and scaled copy for alignment
+        m = cv2.getRotationMatrix2D((96, 96), 2.0, 1.02)
+        m[:, 2] += (3.0, -2.0)
+        imgs["face_moved"] = cv2.warpAffine(imgs["face"], m, (192, 192), borderMode=cv2.BORDER_REFLECT)
     paths = {}
     for k, v in imgs.items():
         p = d / f"{k}.png"

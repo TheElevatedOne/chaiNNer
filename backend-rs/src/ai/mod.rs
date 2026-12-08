@@ -4,6 +4,8 @@
 pub mod device;
 pub mod face;
 pub mod pixtransform;
+pub mod rife;
+pub mod xfeat;
 pub mod statedict;
 pub mod tiling;
 pub mod archs;

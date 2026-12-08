@@ -358,6 +358,12 @@ CASES = [
     ("pt_wavelet_2", "chainner:pytorch:wavelet_color_fix", {0: "img:face", 1: "img:rgb", 2: 2}, 2e-5),
     # PixTransform trains from a random init in random batch order: only approximately equal
     ("pt_guided_upscale", "chainner:pytorch:guided_upscale", {0: "img:face_small", 1: "img:face", 2: 1.0, 3: 2}, 0.25),
+    ("pt_align_p1", "chainner:pytorch:image_align_rife", {0: "img:face_moved", 1: "img:face", 3: 1}, 1e-3),
+    ("pt_align_p1_lq", "chainner:pytorch:image_align_rife", {0: "img:face_moved", 1: "img:face", 3: 1, 5: True}, 1e-3),
+    ("pt_align_p3", "chainner:pytorch:image_align_rife", {0: "img:face_moved", 1: "img:face", 3: 3}, 1e-3),
+    ("pt_align_p2", "chainner:pytorch:image_align_rife", {0: "img:face_moved", 1: "img:face", 3: 2}, 1e-3),
+    ("pt_align_p4_lq", "chainner:pytorch:image_align_rife", {0: "img:face_moved", 1: "img:face", 3: 4, 5: True}, 1e-3),
+    ("pt_align_mask", "chainner:pytorch:image_align_rife", {0: "img:rgb", 1: "img:rgb", 2: "img:mask", 3: 3}, 1e-3),
     ("pt_load_esrgan_new", "chainner:pytorch:load_model", {0: "@models/esrgan_x4_new.pth"}),
     ("pt_load_unshuffle", "chainner:pytorch:load_model", {0: "@models/esrgan_x2_unshuffle.pth"}),
     ("pt_load_compact", "chainner:pytorch:load_model", {0: "@models/compact_x1_gray.pth"}),
