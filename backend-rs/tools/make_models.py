@@ -172,6 +172,11 @@ def models():
     yield "kbnet_s", KBNet_s(img_channel=3, width=32, middle_blk_num=1, enc_blk_nums=[1, 1], dec_blk_nums=[1, 1], lightweight=False, ffn_scale=2), None
     yield "kbnet_s_light", KBNet_s(img_channel=3, width=32, middle_blk_num=1, enc_blk_nums=[1, 1], dec_blk_nums=[1, 1], lightweight=True, ffn_scale=2), None
     yield "kbnet_l", KBNet_l(inp_channels=3, out_channels=3, dim=48, num_blocks=[1, 1, 1, 1], num_refinement_blocks=1, heads=[1, 2, 4, 8], ffn_expansion_factor=1.5, bias=False), None
+    from spandrel.architectures.MMRealSR import MMRealSR
+
+    mm = dict(num_in_ch=3, num_out_ch=3, num_feat=32, num_block=2, num_grow_ch=16, num_degradation=2, num_feats=[16, 32, 64, 128], num_blocks=[1, 1, 1, 1], downscales=[2, 2, 2, 1])
+    yield "mmrealsr_x4", MMRealSR(**mm, scale=4), None
+    yield "mmrealsr_x2", MMRealSR(**mm, scale=2), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 

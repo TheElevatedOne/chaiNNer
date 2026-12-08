@@ -183,7 +183,6 @@ impl Network for Cid {
         let hv_4 = lca(p, "HV_LCA4", hv_4, i_enc4, h4, false)?;
         let hv_3 = self.up(p, "HVD_block3", hv_4, hv_jump2)?;
         let i_dec3 = self.up(p, "ID_block3", i_dec4, v_jump2)?;
-        let i_dec2 = lca(p, "I_LCA5", i_dec3.clone(), hv_3.clone(), h3, true)?;
         let hv_2 = lca(p, "HV_LCA5", hv_3, i_dec3.clone(), h3, false)?;
         let hv_2 = self.up(p, "HVD_block2", hv_2, hv_jump1)?;
         let i_dec2 = self.up(p, "ID_block2", i_dec3, v_jump1)?;
