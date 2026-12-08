@@ -22,7 +22,7 @@ struct Dat {
 }
 
 /// `DynamicPosBias(residual=False)` over the relative offsets -> (N, heads).
-fn dyn_pos_bias(p: &Params, pre: &str, hs: usize, ws: usize, like: &Tensor<3>) -> Result<Tensor<2>> {
+pub(super) fn dyn_pos_bias(p: &Params, pre: &str, hs: usize, ws: usize, like: &Tensor<3>) -> Result<Tensor<2>> {
     let mut b = vec![];
     for y in 1 - hs as i64..hs as i64 {
         for x in 1 - ws as i64..ws as i64 {
@@ -41,7 +41,7 @@ fn dyn_pos_bias(p: &Params, pre: &str, hs: usize, ws: usize, like: &Tensor<3>) -
 
 /// `Spatial_Attention` on (B, H, W, C') q/k/v; returns (B, H, W, C').
 #[allow(clippy::too_many_arguments)]
-fn spatial(p: &Params, pre: &str, q: Tensor<4>, k: Tensor<4>, v: Tensor<4>, heads: usize, hs: usize, ws: usize, mask: Option<&Tensor<3>>) -> Result<Tensor<4>> {
+pub(super) fn spatial(p: &Params, pre: &str, q: Tensor<4>, k: Tensor<4>, v: Tensor<4>, heads: usize, hs: usize, ws: usize, mask: Option<&Tensor<3>>) -> Result<Tensor<4>> {
     let [_, h, w, c] = q.dims();
     let d = c / heads;
     let win = |t: Tensor<4>| {

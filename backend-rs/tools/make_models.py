@@ -129,6 +129,9 @@ def models():
     from spandrel.architectures.SCUNet import SCUNet
 
     yield "scunet", SCUNet(in_nc=3, config=[2, 2, 2, 2, 2, 2, 2], dim=64), None
+    from spandrel.architectures.RGT import RGT
+
+    yield "rgt_x2", RGT(img_size=32, embed_dim=32, depth=[3, 2], num_heads=[4, 4], mlp_ratio=2.0, upscale=2, split_size=[4, 8], c_ratio=0.5), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 
