@@ -5,6 +5,7 @@ use anyhow::{Result, bail};
 use super::model::ModelDescriptor;
 use super::statedict::StateDict;
 
+mod atd;
 mod compact;
 mod dat;
 mod drct;
@@ -44,6 +45,7 @@ fn loader(id: &str) -> Option<Load> {
     Some(match id {
         "Compact" => compact::load,
         "SPAN" => span::load,
+        "ATD" => atd::load,
         "SRFormer" => srformer::load,
         "Swin2SR" => swin2sr::load,
         "DRCT" => drct::load,

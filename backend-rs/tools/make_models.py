@@ -121,6 +121,11 @@ def models():
     sf = dict(img_size=32, embed_dim=24, depths=[2, 2], num_heads=[2, 3], window_size=8, mlp_ratio=2.0)
     yield "srformer_x2", SRFormer(**sf, upscale=2, upsampler="pixelshuffle"), None
     yield "srformer_direct_x3", SRFormer(**sf, upscale=3, upsampler="pixelshuffledirect", resi_connection="3conv"), None
+    from spandrel.architectures.ATD import ATD
+
+    atd = dict(img_size=32, embed_dim=24, depths=[2, 2], num_heads=[2, 3], window_size=8, category_size=64, num_tokens=16, reducted_dim=4, convffn_kernel_size=5, mlp_ratio=2.0)
+    yield "atd_x2", ATD(**atd, upscale=2, upsampler="pixelshuffle"), None
+    yield "atd_direct_x3", ATD(**atd, upscale=3, upsampler="pixelshuffledirect", resi_connection="3conv"), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 
