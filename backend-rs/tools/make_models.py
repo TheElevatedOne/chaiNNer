@@ -116,6 +116,11 @@ def models():
     yield "swin2sr_direct_x3_3conv", Swin2SR(**s2, upscale=3, upsampler="pixelshuffledirect", resi_connection="3conv"), None
     yield "swin2sr_nc_x4", Swin2SR(**s2, upscale=4, upsampler="nearest+conv"), None
     yield "swin2sr_jpeg", Swin2SR(**{**s2, "window_size": 7, "img_size": 28}, upscale=1, upsampler="", img_range=255.0), None
+    from spandrel_extra_arches.architectures.SRFormer import SRFormer
+
+    sf = dict(img_size=32, embed_dim=24, depths=[2, 2], num_heads=[2, 3], window_size=8, mlp_ratio=2.0)
+    yield "srformer_x2", SRFormer(**sf, upscale=2, upsampler="pixelshuffle"), None
+    yield "srformer_direct_x3", SRFormer(**sf, upscale=3, upsampler="pixelshuffledirect", resi_connection="3conv"), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 

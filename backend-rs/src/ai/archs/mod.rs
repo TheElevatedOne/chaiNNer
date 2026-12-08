@@ -17,6 +17,7 @@ mod realcugan;
 mod restore;
 mod small;
 mod span;
+mod srformer;
 mod swin2sr;
 mod swinir;
 pub mod util;
@@ -43,6 +44,7 @@ fn loader(id: &str) -> Option<Load> {
     Some(match id {
         "Compact" => compact::load,
         "SPAN" => span::load,
+        "SRFormer" => srformer::load,
         "Swin2SR" => swin2sr::load,
         "DRCT" => drct::load,
         "NAFNet" => restore::load_nafnet,
