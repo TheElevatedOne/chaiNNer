@@ -13,6 +13,7 @@ mod ditn;
 mod drct;
 mod esrgan;
 mod hat;
+mod hvicidnet;
 mod kair;
 mod omnisr;
 mod plksr;
@@ -50,6 +51,7 @@ fn loader(id: &str) -> Option<Load> {
     Some(match id {
         "Compact" => compact::load,
         "SPAN" => span::load,
+        "HVICIDNet" => hvicidnet::load,
         "SeemoRe" => seemore::load,
         "DCTLSA" => dctlsa::load,
         "DITN" => ditn::load,

@@ -151,6 +151,10 @@ def models():
     from spandrel.architectures.SeemoRe import SeemoRe
 
     yield "seemore_x2", SeemoRe(scale=2, in_chans=3, num_experts=3, num_layers=2, embedding_dim=24, global_kernel_size=7, lr_space="double", topk=1, recursive=2, use_shuffle=True), None
+    from spandrel.architectures.HVICIDNet import HVICIDNet
+
+    yield "hvicidnet", HVICIDNet(channels=[16, 16, 32, 64], heads=[1, 2, 4, 8], norm=False), None
+    yield "hvicidnet_norm", HVICIDNet(channels=[16, 16, 32, 64], heads=[1, 2, 4, 8], norm=True), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 
