@@ -105,6 +105,17 @@ def models():
     yield "mosr_gps_x2", MoSR(in_ch=3, out_ch=3, upscale=2, n_block=1, dim=16, upsampler="gps", conv_ratio=0.5), None
     yield "mosr_dys_x2", MoSR(in_ch=3, out_ch=3, upscale=2, n_block=1, dim=16, upsampler="dys"), None
     yield "fbcnn", FBCNN(in_nc=3, out_nc=3, nc=[8, 16, 16, 512], nb=2), None
+    from spandrel.architectures.DRCT import DRCT
+
+    yield "drct_x2", DRCT(img_size=32, embed_dim=24, depths=[6, 6], num_heads=[2, 2], window_size=8, mlp_ratio=2.0, upscale=2, upsampler="pixelshuffle", gc=8), None
+    from spandrel.architectures.Swin2SR import Swin2SR
+
+    s2 = dict(img_size=32, embed_dim=24, depths=[2, 2], num_heads=[2, 3], window_size=8, mlp_ratio=2.0)
+    yield "swin2sr_x2", Swin2SR(**s2, upscale=2, upsampler="pixelshuffle"), None
+    yield "swin2sr_aux_x2", Swin2SR(**s2, upscale=2, upsampler="pixelshuffle_aux"), None
+    yield "swin2sr_direct_x3_3conv", Swin2SR(**s2, upscale=3, upsampler="pixelshuffledirect", resi_connection="3conv"), None
+    yield "swin2sr_nc_x4", Swin2SR(**s2, upscale=4, upsampler="nearest+conv"), None
+    yield "swin2sr_jpeg", Swin2SR(**{**s2, "window_size": 7, "img_size": 28}, upscale=1, upsampler="", img_range=255.0), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 

@@ -7,6 +7,7 @@ use super::statedict::StateDict;
 
 mod compact;
 mod dat;
+mod drct;
 mod esrgan;
 mod hat;
 mod kair;
@@ -16,6 +17,7 @@ mod realcugan;
 mod restore;
 mod small;
 mod span;
+mod swin2sr;
 mod swinir;
 pub mod util;
 
@@ -41,6 +43,8 @@ fn loader(id: &str) -> Option<Load> {
     Some(match id {
         "Compact" => compact::load,
         "SPAN" => span::load,
+        "Swin2SR" => swin2sr::load,
+        "DRCT" => drct::load,
         "NAFNet" => restore::load_nafnet,
         "MoSR" => restore::load_mosr,
         "FBCNN" => restore::load_fbcnn,
