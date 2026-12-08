@@ -7,6 +7,7 @@ use super::statedict::StateDict;
 
 mod atd;
 mod compact;
+mod craft;
 mod dat;
 mod dctlsa;
 mod ditn;
@@ -53,6 +54,7 @@ fn loader(id: &str) -> Option<Load> {
     Some(match id {
         "Compact" => compact::load,
         "SPAN" => span::load,
+        "CRAFT" => craft::load,
         "RetinexFormer" => retinexformer::load,
         "MixDehazeNet" => mixdehaze::load,
         "HVICIDNet" => hvicidnet::load,

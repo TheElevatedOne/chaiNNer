@@ -34,7 +34,7 @@ struct Atd {
 }
 
 /// `torch.cat([x, x.flip(dim)], dim)[:size]` on H then W.
-fn pad_flip(x: Tensor<4>, h: usize, w: usize) -> Tensor<4> {
+pub(super) fn pad_flip(x: Tensor<4>, h: usize, w: usize) -> Tensor<4> {
     let [b, c, h0, w0] = x.dims();
     let x = if h > h0 { Tensor::cat(vec![x.clone(), x.flip([2])], 2).slice([0..b, 0..c, 0..h, 0..w0]) } else { x };
     if w > w0 { Tensor::cat(vec![x.clone(), x.flip([3])], 3).slice([0..b, 0..c, 0..h, 0..w]) } else { x }
