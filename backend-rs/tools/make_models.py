@@ -189,6 +189,13 @@ def models():
     # token_projection="conv" crashes in spandrel itself (SepConv2d gets bias as dilation)
     yield "uformer_conv_mlp", Uformer(**uf, token_projection="linear", token_mlp="mlp", cross_modulator=True), None
     yield "uformer_fastleff", Uformer(**uf, token_projection="linear", token_mlp="fastleff"), None
+    from spandrel.architectures.GRL import GRL
+
+    g = dict(in_channels=3, out_channels=3, embed_dim=32, depths=[4, 2], num_heads_window=[2, 2], num_heads_stripe=[2, 2], mlp_ratio=2, anchor_window_down_factor=4, stripe_shift=True)
+    yield "grl_x1", GRL(**g, img_size=64, upscale=1, upsampler="", window_size=8, stripe_size=[8, 8], local_connection=True), None
+    yield "grl_x2", GRL(**g, img_size=64, upscale=2, upsampler="pixelshuffle", window_size=32, stripe_size=[64, 64]), None
+    yield "grl_x1_sep", GRL(**g, img_size=64, upscale=1, upsampler="", window_size=8, stripe_size=[8, 8], qkv_proj_type="separable_conv", anchor_proj_type="separable_conv", conv_type="3conv"), None
+    yield "grl_x1_conv2", GRL(**g, img_size=64, upscale=1, upsampler="", window_size=8, stripe_size=[8, 8], anchor_proj_type="conv2d", anchor_one_stage=False), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 

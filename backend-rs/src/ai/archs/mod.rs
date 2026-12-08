@@ -14,6 +14,7 @@ mod ditn;
 mod drct;
 mod esrgan;
 mod fftformer;
+mod grl;
 mod hat;
 mod hvicidnet;
 mod mixdehaze;
@@ -59,6 +60,7 @@ fn loader(id: &str) -> Option<Load> {
     Some(match id {
         "Compact" => compact::load,
         "SPAN" => span::load,
+        "GRL" => grl::load,
         "Uformer" => uformer::load,
         "IPT" => ipt::load,
         "MMRealSR" => mmrealsr::load,
