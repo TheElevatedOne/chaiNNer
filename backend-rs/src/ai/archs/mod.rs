@@ -26,6 +26,7 @@ mod omnisr;
 mod plksr;
 mod realcugan;
 mod restore;
+mod restormer;
 mod retinexformer;
 mod rgt;
 mod scunet;
@@ -60,6 +61,7 @@ fn loader(id: &str) -> Option<Load> {
     Some(match id {
         "Compact" => compact::load,
         "SPAN" => span::load,
+        "Restormer" => restormer::load,
         "GRL" => grl::load,
         "Uformer" => uformer::load,
         "IPT" => ipt::load,

@@ -196,6 +196,11 @@ def models():
     yield "grl_x2", GRL(**g, img_size=64, upscale=2, upsampler="pixelshuffle", window_size=32, stripe_size=[64, 64]), None
     yield "grl_x1_sep", GRL(**g, img_size=64, upscale=1, upsampler="", window_size=8, stripe_size=[8, 8], qkv_proj_type="separable_conv", anchor_proj_type="separable_conv", conv_type="3conv"), None
     yield "grl_x1_conv2", GRL(**g, img_size=64, upscale=1, upsampler="", window_size=8, stripe_size=[8, 8], anchor_proj_type="conv2d", anchor_one_stage=False), None
+    from spandrel_extra_arches.architectures.Restormer import Restormer
+
+    rs = dict(inp_channels=3, out_channels=3, dim=16, num_blocks=[1, 1, 1, 2], num_refinement_blocks=1, heads=[1, 2, 4, 8], ffn_expansion_factor=2.66)
+    yield "restormer", Restormer(**rs, bias=False, LayerNorm_type="WithBias"), None
+    yield "restormer_biasfree", Restormer(**rs, bias=True, LayerNorm_type="BiasFree"), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 
