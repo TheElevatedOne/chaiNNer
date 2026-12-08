@@ -136,7 +136,8 @@ fn chroma_key(_: &Ctx, a: Args) -> Result<Vec<Value>> {
         let t = Image::from_data(w, h, 1, trimap)?;
         return out([Value::image(Image::stack(&[&img, &t])?)]);
     }
-    bail!("Trimap matting is not available in this backend yet; turn on \"Output Trimap\" or use the binary key method.")
+    let t: Vec<f64> = trimap.iter().map(|v| *v as f64).collect();
+    out([Value::image(crate::ops::matting::matte(&img, &t)?)])
 }
 
 fn to_vec4(img: &Image) -> image_core::Image<Vec4> {

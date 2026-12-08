@@ -244,4 +244,8 @@ CASES = [
     ("inpaint_ns_rgb", "chainner:image:inpaint", {0: "img:rgb", 1: "img:mask", 2: 0, 3: 3}),
     ("inpaint_telea_gray", "chainner:image:inpaint", {0: "img:gray", 1: "img:mask", 2: 1, 3: 2}),
     ("inpaint_ns_gray", "chainner:image:inpaint", {0: "img:gray", 1: "img:mask", 2: 0, 3: 7}),
+    # pymatting: conjugate gradients stop at rtol 1e-7 with differently ordered sums
+    ("alpha_matting", "chainner:image:alpha_matting", {0: "img:rgb", 1: "img:trimap", 2: 240, 3: 15}, 2e-3),
+    ("alpha_matting_rgba", "chainner:image:alpha_matting", {0: "img:rgba", 1: "img:gray", 2: 150, 3: 100}, 2e-3),
+    ("chroma_matte", "chainner:image:chroma_key", {0: "img:rgb", 1: '{"kind":"rgb","values":[0.1,0.1,0.1]}', 2: 2, 4: 30, 5: 60, 6: 1, 7: 1, 8: 0}, 2e-3),
 ]

@@ -24,6 +24,7 @@ pub fn register(r: &mut Registry) {
     r.regular("chainner:image:palette_from_image", palette_from_image);
     r.regular("chainner:image:pick_color", pick_color);
     r.regular("chainner:image:inpaint", inpaint);
+    r.regular("chainner:image:alpha_matting", alpha_matting);
 }
 
 // ------------------------------------------------------------------ numpy helpers
@@ -808,4 +809,22 @@ fn inpaint(_: &Ctx, a: Args) -> Result<Vec<Value>> {
     let telea = a.i64(2)? == 1;
     let data = crate::ops::inpaint::inpaint(&u.data, &m.data, img.width, img.height, img.channels, a.f64(3)?, telea);
     out([Value::image(pil::from_u8(&pil::U8 { data, ..u }))])
+}
+
+fn alpha_matting(_: &Ctx, a: Args) -> Result<Vec<Value>> {
+    let (img, trimap) = (a.image(0)?, a.image(1)?);
+    let (fg, bg) = (a.f64(2)?, a.f64(3)?);
+    ensure!(fg > bg, "The foreground threshold must be greater than the background threshold.");
+    ensure!((img.width, img.height) == (trimap.width, trimap.height), "The image and trimap must have the same size.");
+    let (tf, tb) = ((fg / 255.0) as f32, (bg / 255.0) as f32);
+    let t: Vec<f64> = trimap
+        .channel(0)
+        .data
+        .iter()
+        .map(|v| {
+            let v = if *v > tf { 1.0 } else { *v };
+            (if v < tb { 0.0 } else { v }) as f64
+        })
+        .collect();
+    out([Value::image(crate::ops::matting::matte(&img, &t)?)])
 }

@@ -51,6 +51,8 @@ def make_images() -> dict[str, Path]:
         # sparse holes (a disc, a line, scattered dots) for inpainting
         "mask": (((x - 30) ** 2 + (y - 25) ** 2 < 64) | (np.abs(x - 2 * y) < 1) | (noise[..., :1].squeeze() > 0.97))
         .astype(np.float32)[..., None],
+        # background left, foreground right, unknown band in between
+        "trimap": np.where(x < w * 0.35, 0.0, np.where(x > w * 0.65, 1.0, 0.5)).astype(np.float32)[..., None],
     }
     paths = {}
     for k, v in imgs.items():
