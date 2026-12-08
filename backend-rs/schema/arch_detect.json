@@ -1,0 +1,1262 @@
+[
+{
+"id": "Compact",
+"name": "RealESRGAN Compact",
+"cond": {
+"kind": "all",
+"keys": [
+"body.0.weight",
+"body.1.weight"
+]
+}
+},
+{
+"id": "SwiftSRGAN",
+"name": "Swift-SRGAN",
+"cond": {
+"kind": "all",
+"keys": [
+"initial.cnn.depthwise.weight",
+"final_conv.pointwise.weight"
+]
+}
+},
+{
+"id": "HAT",
+"name": "HAT",
+"cond": {
+"kind": "all",
+"keys": [
+"relative_position_index_SA",
+"conv_first.weight",
+"layers.0.residual_group.blocks.0.norm1.weight",
+"layers.0.residual_group.blocks.0.conv_block.cab.0.weight",
+"layers.0.residual_group.blocks.0.conv_block.cab.2.weight",
+"layers.0.residual_group.blocks.0.conv_block.cab.3.attention.1.weight",
+"layers.0.residual_group.blocks.0.conv_block.cab.3.attention.3.weight",
+"layers.0.residual_group.blocks.0.mlp.fc1.bias",
+"layers.0.residual_group.blocks.0.mlp.fc2.weight",
+"layers.0.residual_group.overlap_attn.relative_position_bias_table",
+"layers.0.residual_group.overlap_attn.qkv.weight",
+"layers.0.residual_group.overlap_attn.proj.weight",
+"layers.0.residual_group.overlap_attn.mlp.fc1.weight",
+"layers.0.residual_group.overlap_attn.mlp.fc2.weight",
+"conv_last.weight"
+]
+}
+},
+{
+"id": "GRL",
+"name": "GRL",
+"cond": {
+"kind": "any",
+"keys": [
+{
+"kind": "all",
+"keys": [
+"conv_first.weight",
+"norm_start.weight",
+"norm_end.weight",
+"layers.0.blocks.0.attn.window_attn.attn_transform.logit_scale",
+"layers.0.blocks.0.attn.stripe_attn.attn_transform1.logit_scale"
+]
+},
+{
+"kind": "all",
+"keys": [
+"model.conv_first.weight",
+"model.norm_start.weight",
+"model.norm_end.weight",
+"model.layers.0.blocks.0.attn.window_attn.attn_transform.logit_scale",
+"model.layers.0.blocks.0.attn.stripe_attn.attn_transform1.logit_scale"
+]
+},
+{
+"kind": "all",
+"keys": [
+"model_g.conv_first.weight",
+"model_g.norm_start.weight",
+"model_g.norm_end.weight",
+"model_g.layers.0.blocks.0.attn.window_attn.attn_transform.logit_scale",
+"model_g.layers.0.blocks.0.attn.stripe_attn.attn_transform1.logit_scale"
+]
+}
+]
+}
+},
+{
+"id": "Swin2SR",
+"name": "Swin2SR",
+"cond": {
+"kind": "all",
+"keys": [
+"layers.0.residual_group.blocks.0.norm1.weight",
+"patch_embed.proj.weight",
+"conv_first.weight",
+"layers.0.residual_group.blocks.0.mlp.fc1.bias",
+"layers.0.residual_group.blocks.0.attn.relative_position_index"
+]
+}
+},
+{
+"id": "SwinIR",
+"name": "SwinIR",
+"cond": {
+"kind": "all",
+"keys": [
+"layers.0.residual_group.blocks.0.norm1.weight",
+"conv_first.weight",
+"layers.0.residual_group.blocks.0.mlp.fc1.bias",
+"layers.0.residual_group.blocks.0.attn.relative_position_index"
+]
+}
+},
+{
+"id": "GFPGAN",
+"name": "GFPGAN",
+"cond": {
+"kind": "all",
+"keys": [
+"toRGB.0.weight",
+"stylegan_decoder.style_mlp.1.weight"
+]
+}
+},
+{
+"id": "RestoreFormer",
+"name": "RestoreFormer",
+"cond": {
+"kind": "all",
+"keys": [
+"quantize.embedding.weight",
+"encoder.conv_in.weight",
+"quant_conv.weight",
+"encoder.down.0.block.0.norm1.weight",
+"encoder.conv_out.weight",
+"decoder.conv_out.weight"
+]
+}
+},
+{
+"id": "LaMa",
+"name": "LaMa",
+"cond": {
+"kind": "any",
+"keys": [
+"model.model.1.bn_l.running_mean",
+"generator.model.1.bn_l.running_mean"
+]
+}
+},
+{
+"id": "OmniSR",
+"name": "OmniSR",
+"cond": {
+"kind": "all",
+"keys": [
+"residual_layer.0.residual_layer.0.layer.0.fn.0.weight",
+"input.weight",
+"up.0.weight"
+]
+}
+},
+{
+"id": "SCUNet",
+"name": "SCUNet",
+"cond": {
+"kind": "all",
+"keys": [
+"m_head.0.weight",
+"m_tail.0.weight"
+]
+}
+},
+{
+"id": "FBCNN",
+"name": "FBCNN",
+"cond": {
+"kind": "all",
+"keys": [
+"m_head.weight",
+"m_down1.0.res.0.weight",
+"m_down2.0.res.0.weight",
+"m_body_encoder.0.res.0.weight",
+"m_tail.weight",
+"qf_pred.0.res.0.weight"
+]
+}
+},
+{
+"id": "Uformer",
+"name": "Uformer",
+"cond": {
+"kind": "all",
+"keys": [
+"input_proj.proj.0.weight",
+"output_proj.proj.0.weight",
+"encoderlayer_0.blocks.0.norm1.weight",
+"encoderlayer_2.blocks.0.norm1.weight",
+"conv.blocks.0.norm1.weight",
+"decoderlayer_0.blocks.0.norm1.weight",
+"decoderlayer_2.blocks.0.norm1.weight"
+]
+}
+},
+{
+"id": "RGT",
+"name": "RGT",
+"cond": {
+"kind": "all",
+"keys": [
+"conv_first.weight",
+"before_RG.1.weight",
+"layers.0.blocks.0.gamma",
+"layers.0.blocks.0.norm1.weight",
+"layers.0.blocks.0.attn.qkv.weight",
+"layers.0.blocks.0.attn.proj.weight",
+"layers.0.blocks.0.attn.attns.0.rpe_biases",
+"layers.0.blocks.0.attn.attns.0.relative_position_index",
+"layers.0.blocks.0.attn.attns.0.pos.pos_proj.weight",
+"layers.0.blocks.0.mlp.fc1.weight",
+"layers.0.blocks.0.mlp.fc2.weight",
+"layers.0.blocks.0.norm2.weight",
+"norm.weight",
+{
+"kind": "any",
+"keys": [
+"conv_after_body.weight",
+"conv_after_body.0.weight"
+]
+},
+"conv_before_upsample.0.weight",
+"conv_last.weight"
+]
+}
+},
+{
+"id": "DAT",
+"name": "DAT",
+"cond": {
+"kind": "all",
+"keys": [
+"conv_first.weight",
+"before_RG.1.weight",
+"before_RG.1.bias",
+"layers.0.blocks.0.norm1.weight",
+"layers.0.blocks.0.norm2.weight",
+"layers.0.blocks.0.ffn.fc1.weight",
+"layers.0.blocks.0.ffn.sg.norm.weight",
+"layers.0.blocks.0.ffn.sg.conv.weight",
+"layers.0.blocks.0.ffn.fc2.weight",
+"layers.0.blocks.0.attn.qkv.weight",
+"layers.0.blocks.0.attn.proj.weight",
+"layers.0.blocks.0.attn.dwconv.0.weight",
+"layers.0.blocks.0.attn.dwconv.1.running_mean",
+"layers.0.blocks.0.attn.channel_interaction.1.weight",
+"layers.0.blocks.0.attn.channel_interaction.2.running_mean",
+"layers.0.blocks.0.attn.channel_interaction.4.weight",
+"layers.0.blocks.0.attn.spatial_interaction.0.weight",
+"layers.0.blocks.0.attn.spatial_interaction.1.running_mean",
+"layers.0.blocks.0.attn.spatial_interaction.3.weight",
+"layers.0.blocks.0.attn.attns.0.rpe_biases",
+"layers.0.blocks.0.attn.attns.0.relative_position_index",
+"layers.0.blocks.0.attn.attns.0.pos.pos_proj.weight",
+"layers.0.blocks.0.attn.attns.0.pos.pos1.0.weight",
+"layers.0.blocks.0.attn.attns.0.pos.pos3.0.weight",
+"norm.weight",
+{
+"kind": "any",
+"keys": [
+"conv_after_body.weight",
+"conv_after_body.4.weight"
+]
+},
+{
+"kind": "any",
+"keys": [
+{
+"kind": "all",
+"keys": [
+"conv_after_body.weight",
+"conv_before_upsample.0.weight",
+"conv_last.weight"
+]
+},
+"upsample.0.weight"
+]
+}
+]
+}
+},
+{
+"id": "CRAFT",
+"name": "CRAFT",
+"cond": {
+"kind": "all",
+"keys": [
+"conv_first.weight",
+"layers.0.residual_group.hf_blocks.0.attn.temperature"
+]
+}
+},
+{
+"id": "KBNet",
+"name": "KBNet",
+"cond": {
+"kind": "any",
+"keys": [
+{
+"kind": "all",
+"keys": [
+"intro.weight",
+"encoders.0.0.attgamma",
+"middle_blks.0.w",
+"decoders.0.0.attgamma",
+"ending.weight"
+]
+},
+{
+"kind": "all",
+"keys": [
+"patch_embed.proj.weight",
+"encoder_level3.0.ffn.project_out.weight",
+"latent.0.ffn.qkv.weight",
+"refinement.0.attn.dwconv.0.weight"
+]
+}
+]
+}
+},
+{
+"id": "DITN",
+"name": "DITN",
+"cond": {
+"kind": "all",
+"keys": [
+"sft.weight",
+"UFONE.0.ITLs.0.attn.temperature",
+"UFONE.0.ITLs.0.ffn.project_in.weight",
+"UFONE.0.ITLs.0.ffn.dwconv.weight",
+"UFONE.0.ITLs.0.ffn.project_out.weight",
+"conv_after_body.weight",
+"upsample.0.weight"
+]
+}
+},
+{
+"id": "MMRealSR",
+"name": "MMRealSR",
+"cond": {
+"kind": "all",
+"keys": [
+"conv_first.weight",
+"conv_body.weight",
+"conv_up1.weight",
+"conv_up2.weight",
+"conv_hr.weight",
+"conv_last.weight",
+"body.0.rdb1.conv1.weight",
+"am_list.0.fc.0.weight",
+"de_net.conv_first.0.weight",
+"de_net.body.0.0.conv1.weight",
+"de_net.fc_degree.0.0.weight",
+"dd_embed.0.weight"
+]
+}
+},
+{
+"id": "SPAN",
+"name": "SPAN",
+"cond": {
+"kind": "all",
+"keys": [
+"conv_1.sk.weight",
+"block_1.c1_r.sk.weight",
+"block_1.c1_r.eval_conv.weight",
+"block_1.c3_r.eval_conv.weight",
+"conv_cat.weight",
+"conv_2.sk.weight",
+"conv_2.eval_conv.weight",
+"upsampler.0.weight"
+]
+}
+},
+{
+"id": "RealCUGAN",
+"name": "RealCUGAN",
+"cond": {
+"kind": "all",
+"keys": [
+"unet1.conv1.conv.0.weight",
+"unet1.conv1.conv.2.weight",
+"unet1.conv1_down.weight",
+"unet1.conv2.conv.0.weight",
+"unet1.conv2.conv.2.weight",
+"unet1.conv2.seblock.conv1.weight",
+"unet1.conv2_up.weight",
+"unet1.conv_bottom.weight",
+"unet2.conv1.conv.0.weight",
+"unet2.conv1_down.weight",
+"unet2.conv2.conv.0.weight",
+"unet2.conv2.seblock.conv1.weight",
+"unet2.conv3.conv.0.weight",
+"unet2.conv3.seblock.conv1.weight",
+"unet2.conv3_up.weight",
+"unet2.conv4.conv.0.weight",
+"unet2.conv4_up.weight",
+"unet2.conv5.weight",
+"unet2.conv_bottom.weight"
+]
+}
+},
+{
+"id": "SAFMN",
+"name": "SAFMN",
+"cond": {
+"kind": "all",
+"keys": [
+"to_feat.weight",
+"feats.0.norm1.weight",
+"feats.0.norm2.weight",
+"feats.0.safm.mfr.0.weight",
+"feats.0.safm.mfr.3.weight",
+"feats.0.safm.aggr.weight",
+"feats.0.ccm.ccm.0.weight",
+"feats.0.ccm.ccm.2.weight",
+"to_img.0.weight"
+]
+}
+},
+{
+"id": "SAFMNBCIE",
+"name": "SAFMN BCIE",
+"cond": {
+"kind": "all",
+"keys": [
+"to_feat.1.weight",
+"to_feat.1.bias",
+"feats.0.layers.0.norm1.weight",
+"feats.0.layers.0.norm2.weight",
+"feats.0.layers.0.safm.mfr.0.weight",
+"feats.0.layers.0.safm.mfr.3.weight",
+"feats.0.layers.0.ccm.ccm.0.weight",
+"feats.0.layers.0.ccm.ccm.2.weight",
+"feats.0.conv.weight",
+"feats.0.conv.bias",
+"to_img.0.weight",
+"to_img.0.bias",
+"to_img.2.weight",
+"to_img.2.bias"
+]
+}
+},
+{
+"id": "DCTLSA",
+"name": "DCTLSA",
+"cond": {
+"kind": "all",
+"keys": [
+"fea_conv.weight",
+"B1.body.0.transformer_body.0.blocks.0.attn.qkv.weight",
+"B1.body.0.transformer_body.0.blocks.0.attn.local.pointwise_prenorm_1.weight",
+"B1.body.1.transformer_body.0.blocks.0.attn.qkv.weight",
+"B1.body.1.transformer_body.0.blocks.0.attn.local.pointwise_prenorm_1.weight",
+"B6.body.0.transformer_body.0.blocks.0.attn.qkv.weight",
+"B6.body.0.transformer_body.0.blocks.0.attn.local.pointwise_prenorm_1.weight",
+"B6.body.1.transformer_body.0.blocks.0.attn.qkv.weight",
+"B6.body.1.transformer_body.0.blocks.0.attn.local.pointwise_prenorm_1.weight",
+"c.0.weight",
+"c1.0.weight",
+"c2.0.weight",
+"c3.0.weight",
+"c4.0.weight",
+"c5.0.weight",
+"LR_conv.weight",
+"upsampler.0.weight"
+]
+}
+},
+{
+"id": "FFTformer",
+"name": "FFTformer",
+"cond": {
+"kind": "all",
+"keys": [
+"patch_embed.proj.weight",
+"encoder_level1.0.norm2.body.weight",
+"encoder_level1.0.norm2.body.bias",
+"encoder_level1.0.ffn.fft",
+"encoder_level1.0.ffn.project_in.weight",
+"encoder_level1.0.ffn.dwconv.weight",
+"encoder_level1.0.ffn.project_out.weight",
+"down1_2.body.1.weight",
+"encoder_level2.0.ffn.fft",
+"down2_3.body.1.weight",
+"encoder_level3.0.ffn.fft",
+"decoder_level3.0.attn.to_hidden.weight",
+"decoder_level3.0.attn.norm.body.weight",
+"up3_2.body.1.weight",
+"reduce_chan_level2.weight",
+"decoder_level2.0.attn.to_hidden.weight",
+"up2_1.body.1.weight",
+"decoder_level1.0.attn.to_hidden.weight",
+"refinement.0.norm1.body.weight",
+"refinement.0.attn.to_hidden.weight",
+"refinement.0.ffn.fft",
+"fuse2.att_channel.norm2.body.weight",
+"fuse2.att_channel.ffn.fft",
+"fuse2.conv.weight",
+"fuse1.att_channel.norm2.body.weight",
+"fuse1.att_channel.ffn.fft",
+"fuse1.conv.weight",
+"output.weight"
+]
+}
+},
+{
+"id": "NAFNet",
+"name": "NAFNet",
+"cond": {
+"kind": "all",
+"keys": [
+"intro.weight",
+"ending.weight",
+"ups.0.0.weight",
+"downs.0.weight",
+"middle_blks.0.beta",
+"middle_blks.0.gamma",
+"middle_blks.0.conv1.weight",
+"middle_blks.0.conv2.weight",
+"middle_blks.0.conv3.weight",
+"middle_blks.0.sca.1.weight",
+"middle_blks.0.conv4.weight",
+"middle_blks.0.conv5.weight",
+"middle_blks.0.norm1.weight",
+"middle_blks.0.norm2.weight",
+"encoders.0.0.beta",
+"encoders.0.0.gamma",
+"decoders.0.0.beta",
+"decoders.0.0.gamma"
+]
+}
+},
+{
+"id": "ATD",
+"name": "ATD",
+"cond": {
+"kind": "all",
+"keys": [
+"relative_position_index_SA",
+"conv_first.weight",
+"conv_first.bias",
+"layers.0.residual_group.td",
+"layers.0.residual_group.layers.0.sigma",
+"layers.0.residual_group.layers.0.norm1.weight",
+"layers.0.residual_group.layers.0.norm1.bias",
+"layers.0.residual_group.layers.0.norm2.weight",
+"layers.0.residual_group.layers.0.norm2.bias",
+"layers.0.residual_group.layers.0.norm3.weight",
+"layers.0.residual_group.layers.0.norm3.bias",
+"layers.0.residual_group.layers.0.wqkv.weight",
+"layers.0.residual_group.layers.0.attn_win.relative_position_bias_table",
+"layers.0.residual_group.layers.0.attn_win.proj.weight",
+"layers.0.residual_group.layers.0.attn_win.proj.bias",
+"layers.0.residual_group.layers.0.attn_atd.scale",
+"layers.0.residual_group.layers.0.attn_atd.wq.weight",
+"layers.0.residual_group.layers.0.attn_atd.wk.weight",
+"layers.0.residual_group.layers.0.attn_atd.wv.weight",
+"layers.0.residual_group.layers.0.attn_aca.logit_scale",
+"layers.0.residual_group.layers.0.attn_aca.proj.weight",
+"layers.0.residual_group.layers.0.convffn.fc1.weight",
+"layers.0.residual_group.layers.0.convffn.fc1.bias",
+"layers.0.residual_group.layers.0.convffn.dwconv.depthwise_conv.0.weight",
+"layers.0.residual_group.layers.0.convffn.dwconv.depthwise_conv.0.bias",
+"layers.0.residual_group.layers.0.convffn.fc2.weight",
+"layers.0.residual_group.layers.0.convffn.fc2.bias",
+"norm.weight",
+"norm.bias"
+]
+}
+},
+{
+"id": "MixDehazeNet",
+"name": "MixDehazeNet",
+"cond": {
+"kind": "all",
+"keys": [
+"patch_embed.proj.weight",
+"patch_embed.proj.bias",
+"layer1.blocks.0.norm1.weight",
+"layer1.blocks.0.norm1.running_mean",
+"layer1.blocks.0.norm1.running_var",
+"layer1.blocks.0.norm2.running_mean",
+"layer1.blocks.0.conv1.weight",
+"layer1.blocks.0.conv3_19.weight",
+"layer1.blocks.0.conv3_13.weight",
+"layer1.blocks.0.conv3_7.weight",
+"layer1.blocks.0.Wv.0.weight",
+"layer1.blocks.0.Wv.1.weight",
+"layer1.blocks.0.Wg.1.weight",
+"layer1.blocks.0.ca.1.weight",
+"layer1.blocks.0.ca.1.weight",
+"layer1.blocks.0.ca.3.weight",
+"layer1.blocks.0.pa.0.weight",
+"layer1.blocks.0.pa.2.weight",
+"layer1.blocks.0.mlp.0.weight",
+"layer1.blocks.0.mlp.2.weight",
+"layer1.blocks.0.mlp2.0.weight",
+"layer1.blocks.0.mlp2.2.weight",
+"patch_merge1.proj.weight",
+"skip1.weight",
+"layer2.blocks.0.norm1.weight",
+"patch_merge2.proj.weight",
+"skip2.weight",
+"layer3.blocks.0.norm1.weight",
+"patch_split1.proj.0.weight",
+"fusion1.mlp.0.weight",
+"layer4.blocks.0.norm1.weight",
+"patch_split2.proj.0.weight",
+"fusion2.mlp.0.weight",
+"layer5.blocks.0.norm1.weight",
+"patch_unembed.proj.0.weight",
+"patch_unembed.proj.0.bias"
+]
+}
+},
+{
+"id": "DRUNet",
+"name": "DRUNet",
+"cond": {
+"kind": "all",
+"keys": [
+"m_head.weight",
+"m_down1.0.res.0.weight",
+"m_down1.0.res.2.weight",
+"m_down2.0.res.0.weight",
+"m_down3.0.res.0.weight",
+"m_body.0.res.0.weight",
+"m_body.0.res.2.weight",
+"m_up3.2.res.0.weight",
+"m_up3.2.res.2.weight",
+"m_up2.2.res.0.weight",
+"m_up1.2.res.0.weight",
+"m_tail.weight"
+]
+}
+},
+{
+"id": "DnCNN",
+"name": "DnCNN",
+"cond": {
+"kind": "all",
+"keys": [
+"model.0.weight",
+"model.0.bias",
+"model.2.weight",
+"model.2.bias",
+{
+"kind": "any",
+"keys": [
+{
+"kind": "all",
+"keys": [
+"model.4.weight",
+"model.4.bias",
+"model.6.weight",
+"model.6.bias",
+"model.8.weight",
+"model.8.bias",
+"model.10.weight",
+"model.10.bias",
+"model.12.weight",
+"model.12.bias",
+"model.14.weight",
+"model.14.bias"
+]
+},
+{
+"kind": "all",
+"keys": [
+"model.3.weight",
+"model.3.bias",
+"model.3.running_mean",
+"model.3.running_var",
+"model.5.weight",
+"model.5.bias",
+"model.6.weight",
+"model.6.bias",
+"model.6.running_mean",
+"model.6.running_var",
+"model.8.weight",
+"model.8.bias"
+]
+}
+]
+}
+]
+}
+},
+{
+"id": "IPT",
+"name": "IPT",
+"cond": {
+"kind": "all",
+"keys": [
+"sub_mean.weight",
+"sub_mean.bias",
+"add_mean.weight",
+"add_mean.bias",
+"head.0.0.weight",
+"head.0.0.bias",
+"head.0.1.body.0.weight",
+"head.0.1.body.0.bias",
+"head.0.1.body.2.weight",
+"head.0.1.body.2.bias",
+"head.0.2.body.0.weight",
+"head.0.2.body.2.weight",
+"body.encoder.layers.0.self_attn.in_proj_weight",
+"body.encoder.layers.0.self_attn.out_proj.weight",
+"body.encoder.layers.0.linear1.weight",
+"body.encoder.layers.0.linear2.weight",
+"body.decoder.layers.0.self_attn.in_proj_weight",
+"body.decoder.layers.0.self_attn.out_proj.weight",
+"body.decoder.layers.0.multihead_attn.in_proj_weight",
+"body.decoder.layers.0.multihead_attn.out_proj.weight",
+"body.decoder.layers.0.linear1.weight",
+"body.decoder.layers.0.linear2.weight",
+"tail.0.1.weight",
+"tail.0.1.bias"
+]
+}
+},
+{
+"id": "DRCT",
+"name": "DRCT",
+"cond": {
+"kind": "all",
+"keys": [
+"conv_first.weight",
+"conv_first.bias",
+"layers.0.swin1.norm1.weight",
+"layers.0.swin1.norm1.bias",
+"layers.0.swin1.attn.relative_position_bias_table",
+"layers.0.swin1.attn.relative_position_index",
+"layers.0.swin1.attn.qkv.weight",
+"layers.0.swin1.attn.proj.weight",
+"layers.0.swin1.attn.proj.bias",
+"layers.0.swin1.norm2.weight",
+"layers.0.swin1.mlp.fc1.weight",
+"layers.0.swin1.mlp.fc1.bias",
+"layers.0.swin1.mlp.fc2.weight",
+"layers.0.adjust1.weight",
+"layers.0.swin2.norm1.weight",
+"layers.0.adjust2.weight",
+"layers.0.swin3.norm1.weight",
+"layers.0.adjust3.weight",
+"layers.0.swin4.norm1.weight",
+"layers.0.adjust4.weight",
+"layers.0.swin5.norm1.weight",
+"layers.0.adjust5.weight",
+"norm.weight",
+"norm.bias"
+]
+}
+},
+{
+"id": "ESRGAN",
+"name": "ESRGAN",
+"cond": {
+"kind": "any",
+"keys": [
+{
+"kind": "all",
+"keys": [
+"model.0.weight",
+"model.1.sub.0.RDB1.conv1.0.weight"
+]
+},
+{
+"kind": "all",
+"keys": [
+"conv_first.weight",
+"body.0.rdb1.conv1.weight",
+"conv_body.weight",
+"conv_last.weight"
+]
+},
+{
+"kind": "all",
+"keys": [
+"conv_first.weight",
+"RRDB_trunk.0.RDB1.conv1.weight",
+"trunk_conv.weight",
+"conv_last.weight"
+]
+},
+{
+"kind": "all",
+"keys": [
+"model.0.weight",
+"model.1.sub.0.RDB1.conv1x1.weight"
+]
+}
+]
+}
+},
+{
+"id": "PLKSR",
+"name": "PLKSR",
+"cond": {
+"kind": "all",
+"keys": [
+"feats.0.weight",
+{
+"kind": "any",
+"keys": [
+"feats.1.lk.conv.weight",
+"feats.1.lk.convs.0.weight",
+"feats.1.lk.mn_conv.weight"
+]
+},
+"feats.1.refine.weight",
+{
+"kind": "any",
+"keys": [
+"feats.1.channe_mixer.0.weight",
+"feats.1.channel_mixer.0.weight"
+]
+}
+]
+}
+},
+{
+"id": "RetinexFormer",
+"name": "RetinexFormer",
+"cond": {
+"kind": "all",
+"keys": [
+"body.0.estimator.conv1.weight",
+"body.0.estimator.conv1.bias",
+"body.0.estimator.depth_conv.weight",
+"body.0.estimator.depth_conv.bias",
+"body.0.estimator.conv2.weight",
+"body.0.estimator.conv2.bias",
+"body.0.denoiser.embedding.weight",
+"body.0.denoiser.mapping.weight",
+"body.0.denoiser.encoder_layers.0.0.blocks.0.0.rescale",
+"body.0.denoiser.encoder_layers.0.0.blocks.0.0.to_q.weight",
+"body.0.denoiser.encoder_layers.0.0.blocks.0.0.to_v.weight",
+"body.0.denoiser.encoder_layers.0.0.blocks.0.0.to_k.weight",
+"body.0.denoiser.encoder_layers.0.0.blocks.0.0.proj.weight",
+"body.0.denoiser.encoder_layers.0.0.blocks.0.0.pos_emb.0.weight",
+"body.0.denoiser.encoder_layers.0.0.blocks.0.1.fn.net.0.weight",
+"body.0.denoiser.encoder_layers.0.0.blocks.0.1.norm.weight",
+"body.0.denoiser.encoder_layers.0.1.weight",
+"body.0.denoiser.encoder_layers.0.2.weight",
+"body.0.denoiser.bottleneck.blocks.0.0.rescale",
+"body.0.denoiser.decoder_layers.0.0.weight",
+"body.0.denoiser.decoder_layers.0.1.weight",
+"body.0.denoiser.decoder_layers.0.2.blocks.0.0.rescale"
+]
+}
+},
+{
+"id": "HVICIDNet",
+"name": "HVI-CIDNet",
+"cond": {
+"kind": "all",
+"keys": [
+"HVE_block0.1.weight",
+"HVE_block1.prelu.weight",
+"HVE_block1.down.0.weight",
+"HVE_block3.down.0.weight",
+"HVD_block3.prelu.weight",
+"HVD_block3.up_scale.0.weight",
+"HVD_block3.up.weight",
+"HVD_block1.up.weight",
+"HVD_block0.1.weight",
+"IE_block0.1.weight",
+"IE_block1.prelu.weight",
+"IE_block1.down.0.weight",
+"ID_block1.up.weight",
+"ID_block0.1.weight",
+"HV_LCA1.gdfn.project_in.weight",
+"HV_LCA1.gdfn.dwconv.weight",
+"HV_LCA1.gdfn.dwconv1.weight",
+"HV_LCA1.gdfn.dwconv2.weight",
+"HV_LCA1.gdfn.project_out.weight",
+"HV_LCA1.norm.weight",
+"HV_LCA1.ffn.temperature",
+"HV_LCA1.ffn.q.weight",
+"HV_LCA1.ffn.q_dwconv.weight",
+"HV_LCA1.ffn.project_out.weight",
+"HV_LCA2.gdfn.project_in.weight",
+"HV_LCA6.gdfn.project_in.weight",
+"I_LCA1.gdfn.project_in.weight",
+"I_LCA6.ffn.project_out.weight",
+"trans.density_k"
+]
+}
+},
+{
+"id": "SeemoRe",
+"name": "SeemoRe",
+"cond": {
+"kind": "all",
+"keys": [
+"conv_1.weight",
+"conv_1.bias",
+"norm.weight",
+"norm.bias",
+"conv_2.weight",
+"conv_2.bias",
+"upsampler.0.weight",
+"upsampler.0.bias",
+"body.0.local_block.norm_1.weight",
+"body.0.local_block.norm_1.bias",
+"body.0.local_block.block.conv_1.0.weight",
+"body.0.local_block.block.conv_1.2.weight",
+"body.0.local_block.block.agg_conv.0.weight",
+"body.0.local_block.block.conv.0.weight",
+"body.0.local_block.block.conv.1.weight",
+"body.0.local_block.block.conv_2.0.conv.0.weight",
+"body.0.local_block.block.conv_2.0.conv.1.weight",
+"body.0.local_block.block.moe_layer.experts.0.conv_1.weight",
+"body.0.local_block.block.moe_layer.experts.0.conv_2.weight",
+"body.0.local_block.block.moe_layer.experts.0.conv_3.weight",
+"body.0.local_block.block.proj.weight",
+"body.0.local_block.norm_2.weight",
+"body.0.local_block.ffn.gate.weight",
+"body.0.global_block.norm_1.weight",
+"body.0.global_block.block.proj.weight",
+"body.0.global_block.block.attn.conv.0.weight",
+"body.0.global_block.ffn.fn_2.0.weight",
+"body.0.global_block.ffn.gate.weight"
+]
+}
+},
+{
+"id": "MoSR",
+"name": "MoSR",
+"cond": {
+"kind": "all",
+"keys": [
+"gblocks.0.weight",
+"gblocks.0.bias",
+"gblocks.1.norm.weight",
+"gblocks.1.norm.bias",
+"gblocks.1.fc1.weight",
+"gblocks.1.fc1.bias",
+"gblocks.1.conv.weight",
+"gblocks.1.conv.bias",
+"gblocks.1.fc2.weight",
+"gblocks.1.fc2.bias"
+]
+}
+},
+{
+"id": "MoESR",
+"name": "MoESR",
+"cond": {
+"kind": "all",
+"keys": [
+"in_to_dim.weight",
+"in_to_dim.bias",
+"blocks.0.blocks.0.gamma",
+"blocks.0.blocks.0.norm.weight",
+"blocks.0.blocks.0.norm.bias",
+"blocks.0.blocks.0.fc1.weight",
+"blocks.0.blocks.0.fc1.bias",
+"blocks.0.blocks.0.conv.dwconv_hw.weight",
+"blocks.0.blocks.0.conv.dwconv_hw.bias",
+"blocks.0.blocks.0.conv.dwconv_w.weight",
+"blocks.0.blocks.0.conv.dwconv_w.bias",
+"blocks.0.blocks.0.conv.dwconv_h.weight",
+"blocks.0.blocks.0.conv.dwconv_h.bias",
+"blocks.0.blocks.0.fc2.weight",
+"blocks.0.blocks.0.fc2.bias",
+"upscale.MetaUpsample"
+]
+}
+},
+{
+"id": "RCAN",
+"name": "RCAN",
+"cond": {
+"kind": "any",
+"keys": [
+{
+"kind": "all",
+"keys": [
+"head.0.weight",
+"tail.1.weight",
+"body.0.body.0.body.0.weight",
+"body.0.body.0.body.3.conv_du.0.weight"
+]
+},
+{
+"kind": "all",
+"keys": [
+"head.1.weight",
+"tail.1.weight",
+"body.0.body.0.body.0.weight",
+"body.0.body.0.body.3.conv_du.0.weight"
+]
+}
+]
+}
+},
+{
+"id": "SRFormer",
+"name": "SRFormer",
+"cond": {
+"kind": "all",
+"keys": [
+"layers.0.residual_group.blocks.0.norm1.weight",
+"layers.0.residual_group.blocks.0.attn.aligned_relative_position_index",
+"conv_first.weight",
+"layers.0.residual_group.blocks.0.mlp.fc1.bias",
+"layers.0.residual_group.blocks.0.attn.aligned_relative_position_index"
+]
+}
+},
+{
+"id": "CodeFormer",
+"name": "CodeFormer",
+"cond": {
+"kind": "all",
+"keys": [
+"position_emb",
+"idx_pred_layer.1.weight",
+"quantize.embedding.weight",
+"ft_layers.0.self_attn.in_proj_weight",
+"encoder.blocks.0.weight"
+]
+}
+},
+{
+"id": "MAT",
+"name": "MAT",
+"cond": {
+"kind": "any",
+"keys": [
+"synthesis.first_stage.conv_first.conv.resample_filter",
+"model.synthesis.first_stage.conv_first.conv.resample_filter"
+]
+}
+},
+{
+"id": "DDColor",
+"name": "DDColor",
+"cond": {
+"kind": "all",
+"keys": [
+"mean",
+"std",
+"refine_net.0.0.weight_orig",
+"refine_net.0.0.weight_u",
+"refine_net.0.0.weight_v",
+"encoder.arch.downsample_layers.0.0.weight",
+"encoder.arch.downsample_layers.3.1.weight",
+"encoder.arch.stages.3.0.gamma",
+"encoder.arch.stages.3.0.dwconv.weight",
+"encoder.arch.stages.3.0.pwconv1.weight",
+"encoder.arch.stages.3.0.pwconv2.weight",
+"encoder.arch.norm.weight"
+]
+}
+},
+{
+"id": "AdaCode",
+"name": "AdaCode",
+"cond": {
+"kind": "all",
+"keys": [
+"multiscale_encoder.in_conv.weight",
+"multiscale_encoder.blocks.0.0.weight",
+"decoder_group.0.block.1.weight",
+"out_conv.weight",
+"weight_predictor.blocks.0.swin_blks.0.residual_group.blocks.0.norm1.weight",
+"before_quant_group.0.weight"
+]
+}
+},
+{
+"id": "FeMaSR",
+"name": "FeMaSR",
+"cond": {
+"kind": "all",
+"keys": [
+"multiscale_encoder.in_conv.weight",
+"multiscale_encoder.blocks.0.0.weight",
+"decoder_group.0.block.1.weight",
+"decoder_group.0.block.2.conv.2.weight",
+"decoder_group.0.block.2.conv.5.weight",
+"decoder_group.0.block.3.conv.2.weight",
+"decoder_group.0.block.3.conv.5.weight",
+"out_conv.weight",
+"quantize_group.0.embedding.weight",
+"before_quant_group.0.weight",
+"after_quant_group.0.conv.weight"
+]
+}
+},
+{
+"id": "M3SNet",
+"name": "M3SNet",
+"cond": {
+"kind": "all",
+"keys": [
+"intro.weight",
+"intro.bias",
+"ending.weight",
+"ending.bias",
+"encoders.0.0.beta",
+"encoders.0.0.gamma",
+"encoders.0.0.conv1.weight",
+"encoders.0.0.conv2.weight",
+"encoders.0.0.conv3.weight",
+"encoders.0.0.sca.1.weight",
+"encoders.0.0.conv4.weight",
+"encoders.0.0.conv5.weight",
+"encoders.0.0.norm1.weight",
+"encoders.0.0.norm2.weight",
+"decoders.0.0.conv1.weight",
+"decoders.0.0.conv2.weight",
+"decoders.0.0.conv3.weight",
+"decoders.0.0.sca.1.weight",
+"decoders.0.0.conv4.weight",
+"decoders.0.0.conv5.weight",
+"decoders.0.0.norm1.weight",
+"decoders.0.0.norm2.weight",
+"middle_blks.0.temperature",
+"middle_blks.0.qkv.weight",
+"middle_blks.0.qkv_dwconv.weight",
+"middle_blks.0.project_out.weight",
+"ups.0.0.weight",
+"downs.0.weight",
+"middle.0.0.conv1.weight",
+"middle.0.0.conv2.weight",
+"middle.0.0.conv3.weight",
+"middle.0.0.sca.1.weight",
+"middle.0.0.conv4.weight",
+"middle.0.0.conv5.weight",
+"middle.0.0.norm1.weight",
+"middle.0.0.norm2.weight",
+"middle_ups.0.0.weight"
+]
+}
+},
+{
+"id": "Restormer",
+"name": "Restormer",
+"cond": {
+"kind": "all",
+"keys": [
+"patch_embed.proj.weight",
+"encoder_level1.0.norm1.body.weight",
+"encoder_level1.0.attn.temperature",
+"encoder_level1.0.attn.qkv.weight",
+"encoder_level1.0.attn.qkv_dwconv.weight",
+"encoder_level1.0.attn.project_out.weight",
+"encoder_level1.0.norm2.body.weight",
+"encoder_level1.0.ffn.project_in.weight",
+"encoder_level1.0.ffn.dwconv.weight",
+"encoder_level1.0.ffn.project_out.weight",
+"down1_2.body.0.weight",
+"encoder_level2.0.attn.temperature",
+"down2_3.body.0.weight",
+"encoder_level3.0.attn.temperature",
+"down3_4.body.0.weight",
+"latent.0.attn.temperature",
+"up4_3.body.0.weight",
+"reduce_chan_level3.weight",
+"decoder_level3.0.attn.temperature",
+"up3_2.body.0.weight",
+"reduce_chan_level2.weight",
+"decoder_level2.0.attn.temperature",
+"up2_1.body.0.weight",
+"decoder_level1.0.attn.temperature",
+"refinement.0.norm1.body.weight",
+"refinement.0.attn.temperature",
+"output.weight"
+]
+}
+},
+{
+"id": "MPRNet",
+"name": "MPRNet",
+"cond": {
+"kind": "all",
+"keys": [
+"shallow_feat1.0.weight",
+"shallow_feat1.1.CA.conv_du.0.weight",
+"shallow_feat1.1.CA.conv_du.2.weight",
+"shallow_feat1.1.body.0.weight",
+"shallow_feat1.1.body.2.weight",
+"shallow_feat2.0.weight",
+"shallow_feat3.0.weight",
+"stage1_encoder.encoder_level1.0.CA.conv_du.0.weight",
+"stage1_encoder.encoder_level1.0.CA.conv_du.2.weight",
+"stage1_encoder.encoder_level1.0.body.2.weight",
+"stage1_encoder.encoder_level1.1.body.2.weight",
+"stage1_encoder.encoder_level2.1.body.2.weight",
+"stage1_encoder.encoder_level3.0.CA.conv_du.0.weight",
+"stage1_decoder.decoder_level1.0.CA.conv_du.0.weight",
+"stage1_decoder.decoder_level1.0.body.0.weight",
+"stage1_decoder.decoder_level2.0.CA.conv_du.0.weight",
+"stage1_decoder.decoder_level3.0.CA.conv_du.0.weight",
+"stage1_decoder.skip_attn1.CA.conv_du.0.weight",
+"stage1_decoder.skip_attn2.CA.conv_du.0.weight",
+"stage1_decoder.up32.up.1.weight",
+"stage2_encoder.encoder_level1.0.CA.conv_du.0.weight",
+"stage2_decoder.decoder_level1.0.CA.conv_du.0.weight",
+"sam12.conv1.weight",
+"sam12.conv3.weight",
+"sam23.conv3.weight",
+"concat12.weight",
+"concat23.weight",
+"tail.weight",
+"stage3_orsnet.orb1.body.0.CA.conv_du.0.weight",
+"stage3_orsnet.orb1.body.0.CA.conv_du.2.weight",
+"stage3_orsnet.orb1.body.0.body.0.weight",
+"stage3_orsnet.orb1.body.0.body.2.weight"
+]
+}
+},
+{
+"id": "MIRNet2",
+"name": "MIRNet2",
+"cond": {
+"kind": "all",
+"keys": [
+"conv_in.weight",
+"body.0.body.0.dau_top.body.0.weight",
+"body.0.body.0.dau_top.body.2.weight",
+"body.0.body.0.dau_top.gcnet.conv_mask.weight",
+"body.0.body.0.dau_top.gcnet.channel_add_conv.0.weight",
+"body.0.body.0.dau_top.gcnet.channel_add_conv.2.weight",
+"body.0.body.0.dau_mid.body.0.weight",
+"body.0.body.0.dau_mid.gcnet.channel_add_conv.0.weight",
+"body.0.body.0.dau_bot.body.0.weight",
+"body.0.body.0.dau_bot.gcnet.channel_add_conv.0.weight",
+"body.0.body.0.down2.body.0.bot.1.weight",
+"body.0.body.0.down4.0.body.0.bot.1.weight",
+"body.0.body.0.down4.1.body.0.bot.1.weight",
+"body.0.body.0.up21_1.body.0.bot.0.weight",
+"body.0.body.0.up21_2.body.0.bot.0.weight",
+"body.0.body.0.up32_1.body.0.bot.0.weight",
+"body.0.body.0.up32_2.body.0.bot.0.weight",
+"body.0.body.0.conv_out.weight",
+"body.0.body.0.skff_top.conv_du.0.weight",
+"body.0.body.0.skff_top.fcs.0.weight",
+"body.0.body.0.skff_mid.conv_du.0.weight",
+"body.0.body.0.skff_mid.fcs.0.weight",
+"body.1.body.0.dau_top.body.0.weight",
+"body.2.body.0.dau_top.body.0.weight",
+"body.3.body.0.dau_top.body.0.weight",
+"conv_out.weight"
+]
+}
+}
+]

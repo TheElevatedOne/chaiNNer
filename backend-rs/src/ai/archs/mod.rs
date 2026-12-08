@@ -6,25 +6,55 @@ use super::model::ModelDescriptor;
 use super::statedict::StateDict;
 
 mod compact;
+mod dat;
 mod esrgan;
+mod hat;
+mod plksr;
+mod realcugan;
+mod span;
+mod swinir;
 pub mod util;
 
-type Detect = fn(&StateDict) -> bool;
 type Load = fn(StateDict) -> Result<ModelDescriptor>;
 
-/// (id, detect, load) in MAIN_REGISTRY order, then the extra architectures.
-fn registry() -> Vec<(&'static str, Detect, Load)> {
-    vec![
-        ("Compact", compact::detect, compact::load),
-        ("ESRGAN", esrgan::detect, esrgan::load),
-    ]
+/// spandrel's KeyCondition for every architecture in MAIN_REGISTRY order
+/// (spandrel + spandrel_extra_arches), dumped from spandrel 0.4.1.
+static DETECT: std::sync::LazyLock<Vec<(String, String, serde_json::Value)>> = std::sync::LazyLock::new(|| {
+    let v: Vec<serde_json::Value> = serde_json::from_str(include_str!("../../../schema/arch_detect.json")).unwrap();
+    v.into_iter().map(|a| (a["id"].as_str().unwrap().to_string(), a["name"].as_str().unwrap().to_string(), a["cond"].clone())).collect()
+});
+
+fn matches(sd: &StateDict, cond: &serde_json::Value) -> bool {
+    let keys = cond["keys"].as_array().map(|v| &v[..]).unwrap_or(&[]);
+    let test = |k: &serde_json::Value| match k {
+        serde_json::Value::String(s) => sd.contains(s),
+        c => matches(sd, c),
+    };
+    if cond["kind"] == "all" { keys.iter().all(test) } else { keys.iter().any(test) }
+}
+
+fn loader(id: &str) -> Option<Load> {
+    Some(match id {
+        "Compact" => compact::load,
+        "SPAN" => span::load,
+        "RealCUGAN" => realcugan::load,
+        "DAT" => dat::load,
+        "HAT" => hat::load,
+        "SwinIR" => swinir::load,
+        "ESRGAN" => esrgan::load,
+        "PLKSR" => plksr::load,
+        _ => return None,
+    })
 }
 
 /// `MAIN_REGISTRY.load(state_dict)`.
 pub fn load(sd: StateDict) -> Result<ModelDescriptor> {
-    for (_, detect, load) in registry() {
-        if detect(&sd) {
-            return load(sd);
+    for (id, name, cond) in DETECT.iter() {
+        if matches(&sd, cond) {
+            return match loader(id) {
+                Some(l) => l(sd),
+                None => bail!("The {name} architecture is not supported by the Rust backend yet"),
+            };
         }
     }
     bail!("UnsupportedModelError")

@@ -145,6 +145,8 @@ def case_chain(sid: str, inputs: dict[int, object], images: dict[str, Path], out
             nodes.append({"id": lid, "schemaId": loader, "nodeType": "regularNode",
                           "inputs": defaults(loader, {0: str(file)})})
             over[k] = e(lid, 0)
+        elif isinstance(val, str) and val.startswith("@"):
+            over[k] = str(WORK / val[1:])  # a path in WORKDIR
         else:
             over[k] = val
     node = SCHEMA[sid]

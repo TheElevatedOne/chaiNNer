@@ -8,3 +8,4 @@ pub mod archs;
 pub mod model;
 pub mod nn;
 pub mod upscale;
+pub mod swin;

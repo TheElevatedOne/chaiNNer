@@ -130,7 +130,7 @@ async fn run(State(s): State<Shared>, JsonBody(body): JsonBody<Json>) -> Respons
         let chain = Chain::parse(&body["data"])?;
         let options = body.get("options").cloned().unwrap_or(json!({}));
         let send_broadcast = body.get("sendBroadcastData").and_then(Json::as_bool).unwrap_or(true);
-        let mut executor = Executor::new(chain, options, control, events2, storage, send_broadcast);
+        let executor = Executor::new(chain, options, control, events2, storage, send_broadcast);
         executor.run()
     })
     .await;

@@ -47,7 +47,7 @@ pub fn to_tensor(img: &Image, device: &Device, dtype: DType) -> Tensor<4> {
 /// NCHW RGB(A) tensor -> HWC BGR(A) image.
 pub fn from_tensor(t: Tensor<4>) -> Result<Image> {
     let [_, c, h, w] = t.dims();
-    let data = t.into_data().convert::<f32>().into_vec::<f32>().map_err(|e| anyhow!("{e:?}"))?;
+    let data = t.into_data().convert::<f32>().try_into_vec::<f32>().map_err(|e| anyhow!("{e:?}"))?;
     let order: Vec<usize> = match c {
         3 => vec![2, 1, 0],
         4 => vec![2, 1, 0, 3],

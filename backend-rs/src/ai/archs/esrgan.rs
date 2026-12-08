@@ -4,17 +4,10 @@ use anyhow::Result;
 use burn::tensor::Tensor;
 use regex::Regex;
 
-use super::util::{dim, has_all, seq_len};
+use super::util::{dim, seq_len};
 use crate::ai::model::{Desc, ModelDescriptor, Network, Params, SizeReq};
 use crate::ai::nn;
 use crate::ai::statedict::StateDict;
-
-pub fn detect(sd: &StateDict) -> bool {
-    has_all(sd, &["model.0.weight", "model.1.sub.0.RDB1.conv1.0.weight"])
-        || has_all(sd, &["conv_first.weight", "body.0.rdb1.conv1.weight", "conv_body.weight", "conv_last.weight"])
-        || has_all(sd, &["conv_first.weight", "RRDB_trunk.0.RDB1.conv1.weight", "trunk_conv.weight", "conv_last.weight"])
-        || has_all(sd, &["model.0.weight", "model.1.sub.0.RDB1.conv1x1.weight"])
-}
 
 /// spandrel's `_to_old_arch`.
 fn to_old_arch(sd: StateDict) -> StateDict {

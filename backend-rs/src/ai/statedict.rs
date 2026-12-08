@@ -35,6 +35,17 @@ impl StateDict {
         }
         self.map.insert(k, v);
     }
+    /// `sd[new] = sd.pop(old)` (moves the key to the end).
+    pub fn rename(&mut self, old: &str, new: &str) {
+        if let Some(t) = self.remove(old) {
+            self.insert(new.to_string(), t);
+        }
+    }
+    pub fn remove(&mut self, k: &str) -> Option<RawTensor> {
+        let t = self.map.remove(k)?;
+        self.keys.retain(|x| x != k);
+        Some(t)
+    }
     pub fn get(&self, k: &str) -> Option<&RawTensor> {
         self.map.get(k)
     }
@@ -499,4 +510,93 @@ pub fn load_file(path: &Path) -> Result<StateDict> {
         e => bail!("Unsupported model file extension .{e}. Please try a supported model type."),
     };
     canonicalize(v)
+}
+
+// ------------------------------------------------------------------ saving
+
+fn pickle_str(out: &mut Vec<u8>, s: &str) {
+    out.push(b'X');
+    out.extend((s.len() as u32).to_le_bytes());
+    out.extend(s.as_bytes());
+}
+
+fn pickle_int(out: &mut Vec<u8>, v: usize) {
+    if v < 256 {
+        out.extend([b'K', v as u8]);
+    } else if v < 65536 {
+        out.push(b'M');
+        out.extend((v as u16).to_le_bytes());
+    } else {
+        out.push(b'J');
+        out.extend((v as i32).to_le_bytes());
+    }
+}
+
+fn pickle_tuple(out: &mut Vec<u8>, v: &[usize]) {
+    out.push(b'(');
+    for x in v {
+        pickle_int(out, *x);
+    }
+    out.push(b't');
+}
+
+/// `torch.save(state_dict, path)` (zip format, float32 tensors).
+pub fn save_pth(sd: &StateDict, path: &Path) -> Result<()> {
+    use std::io::Write;
+    let mut p = vec![0x80, 2];
+    p.extend(b"ccollections\nOrderedDict\nq\x00)R");
+    p.push(b'(');
+    for (i, k) in sd.keys.iter().enumerate() {
+        let t = &sd.map[k];
+        pickle_str(&mut p, k);
+        p.extend(b"ctorch._utils\n_rebuild_tensor_v2\n(");
+        // persistent id ('storage', torch.FloatStorage, key, 'cpu', numel)
+        p.push(b'(');
+        pickle_str(&mut p, "storage");
+        p.extend(b"ctorch\nFloatStorage\n");
+        pickle_str(&mut p, &i.to_string());
+        pickle_str(&mut p, "cpu");
+        pickle_int(&mut p, t.numel());
+        p.extend(b"tQ");
+        pickle_int(&mut p, 0);
+        pickle_tuple(&mut p, &t.shape);
+        let mut stride = vec![1usize; t.shape.len()];
+        for d in (0..t.shape.len().saturating_sub(1)).rev() {
+            stride[d] = stride[d + 1] * t.shape[d + 1];
+        }
+        pickle_tuple(&mut p, &stride);
+        p.push(0x89); // False
+        p.extend(b"ccollections\nOrderedDict\n)R");
+        p.extend(b"tR");
+    }
+    p.extend(b"u.");
+    let file = std::fs::File::create(path)?;
+    let mut zip = zip::ZipWriter::new(file);
+    let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored).with_alignment(64);
+    let root = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "archive".into());
+    zip.start_file(format!("{root}/data.pkl"), opts)?;
+    zip.write_all(&p)?;
+    zip.start_file(format!("{root}/byteorder"), opts)?;
+    zip.write_all(b"little")?;
+    for (i, k) in sd.keys.iter().enumerate() {
+        zip.start_file(format!("{root}/data/{i}"), opts)?;
+        let bytes: Vec<u8> = sd.map[k].data.iter().flat_map(|v| v.to_le_bytes()).collect();
+        zip.write_all(&bytes)?;
+    }
+    zip.start_file(format!("{root}/version"), opts)?;
+    zip.write_all(b"3\n")?;
+    zip.finish()?;
+    Ok(())
+}
+
+/// `safetensors.torch.save_file(state_dict, path)` (float32).
+pub fn save_safetensors(sd: &StateDict, path: &Path) -> Result<()> {
+    let bufs: Vec<(String, Vec<u8>, Vec<usize>)> =
+        sd.keys.iter().map(|k| (k.clone(), sd.map[k].data.iter().flat_map(|v| v.to_le_bytes()).collect(), sd.map[k].shape.clone())).collect();
+    let views: Vec<(String, safetensors::tensor::TensorView)> = bufs
+        .iter()
+        .map(|(k, b, s)| Ok((k.clone(), safetensors::tensor::TensorView::new(safetensors::Dtype::F32, s.clone(), b)?)))
+        .collect::<Result<_>>()?;
+    safetensors::tensor::serialize_to_file(views, None, path)?;
+    Ok(())
 }

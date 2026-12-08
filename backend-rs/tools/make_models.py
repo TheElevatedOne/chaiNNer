@@ -43,6 +43,41 @@ def models():
     yield "esrgan_x4_new", ESRGAN(in_nc=3, out_nc=3, num_filters=16, num_blocks=2, scale=4), esrgan_new_keys
     yield "esrgan_x1_plus", ESRGAN(in_nc=3, out_nc=3, num_filters=16, num_blocks=1, scale=1, plus=True), None
     yield "esrgan_x2_unshuffle", ESRGAN(in_nc=12, out_nc=3, num_filters=16, num_blocks=1, scale=4, shuffle_factor=2), None
+    from spandrel.architectures.SPAN import SPAN
+
+    yield "span_x2", SPAN(num_in_ch=3, num_out_ch=3, feature_channels=16, upscale=2), None
+    yield "span_x1_nonorm", SPAN(num_in_ch=3, num_out_ch=3, feature_channels=8, upscale=1, norm=False), None
+    from spandrel.architectures.PLKSR import PLKSR, RealPLKSR
+
+    yield "plksr_x2", PLKSR(dim=16, n_blocks=2, upscaling_factor=2, kernel_size=7, split_ratio=0.25), None
+    yield "plksr_sparse_x1", PLKSR(dim=16, n_blocks=1, upscaling_factor=1, ccm_type="ICCM", lk_type="SparsePLK", split_ratio=0.25), None
+    yield "plksr_rect_x2", PLKSR(dim=16, n_blocks=1, upscaling_factor=2, ccm_type="DCCM", lk_type="RectSparsePLK", kernel_size=9, use_ea=False), None
+    yield "realplksr_x2", RealPLKSR(dim=16, n_blocks=2, upscaling_factor=2, kernel_size=7), None
+    yield "realplksr_ln_dys_x2", RealPLKSR(dim=16, n_blocks=2, upscaling_factor=2, kernel_size=7, dysample=True, layer_norm=True), None
+    yield "realplksr_dys_x3", RealPLKSR(dim=16, n_blocks=1, upscaling_factor=3, kernel_size=5, dysample=True), None
+    from spandrel.architectures.SwinIR import SwinIR
+
+    sw = dict(img_size=32, embed_dim=24, depths=[2, 2], num_heads=[2, 3], window_size=8, mlp_ratio=2.0)
+    yield "swinir_ps_x2", SwinIR(**sw, upscale=2, upsampler="pixelshuffle"), None
+    yield "swinir_direct_x3_3conv", SwinIR(**sw, upscale=3, upsampler="pixelshuffledirect", resi_connection="3conv"), None
+    yield "swinir_nc_x4", SwinIR(**sw, upscale=4, upsampler="nearest+conv"), None
+    yield "swinir_denoise_w7", SwinIR(**{**sw, "window_size": 7, "img_size": 28}, upscale=1, upsampler="", img_range=255.0), None
+    from spandrel.architectures.HAT import HAT
+
+    hat = dict(img_size=32, embed_dim=24, depths=[2, 2], num_heads=[2, 3], window_size=8, mlp_ratio=2.0, num_feat=16, squeeze_factor=4)
+    yield "hat_x2", HAT(**hat, upscale=2, compress_ratio=3), None
+    yield "hat_x3_ov", HAT(**{**hat, "window_size": 4, "img_size": 16}, upscale=3, compress_ratio=6, overlap_ratio=0.25), None
+    from spandrel.architectures.DAT import DAT
+
+    dat = dict(img_size=32, embed_dim=32, split_size=[4, 8], depth=[3, 2], num_heads=[4, 4], expansion_factor=2.0)
+    yield "dat_x2", DAT(**dat, upscale=2), None
+    yield "dat_direct_x3_3conv", DAT(**dat, upscale=3, upsampler="pixelshuffledirect", resi_connection="3conv"), None
+    from spandrel.architectures.RealCUGAN import UpCunet2x, UpCunet2x_fast, UpCunet3x, UpCunet4x
+
+    yield "cugan_x2", UpCunet2x(in_channels=3, out_channels=3), None
+    yield "cugan_x3_pro", UpCunet3x(in_channels=3, out_channels=3, pro=True), None
+    yield "cugan_x4", UpCunet4x(in_channels=3, out_channels=3), None
+    yield "cugan_x2_fast", UpCunet2x_fast(in_channels=3, out_channels=3), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 

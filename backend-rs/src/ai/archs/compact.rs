@@ -3,14 +3,10 @@
 use anyhow::Result;
 use burn::tensor::Tensor;
 
-use super::util::{dim, has_all, scale_and_out, seq_len};
+use super::util::{dim, scale_and_out, seq_len};
 use crate::ai::model::{Desc, ModelDescriptor, Network, Params};
 use crate::ai::nn;
 use crate::ai::statedict::StateDict;
-
-pub fn detect(sd: &StateDict) -> bool {
-    has_all(sd, &["body.0.weight", "body.1.weight"])
-}
 
 struct Compact {
     num_conv: usize,

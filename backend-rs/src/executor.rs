@@ -328,7 +328,7 @@ impl Executor {
         let inputs = self.chain.nodes[id].inputs.clone();
         let schema = self.chain.nodes[id].schema;
         let mut values = Vec::with_capacity(inputs.len());
-        for (index, input) in inputs.iter().enumerate() {
+        for (index, _input) in inputs.iter().enumerate() {
             if skip.contains(&index) {
                 values.push(Value::None);
                 continue;

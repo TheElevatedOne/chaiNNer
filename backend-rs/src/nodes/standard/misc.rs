@@ -581,7 +581,7 @@ fn kmeans(data: &[Vec<f32>], k: usize) -> Vec<Vec<f32>> {
     let mut labels = vec![0usize; n];
     for _ in 0..attempts {
         let mut centers: Vec<Vec<f32>> = vec![vec![0.0; dims]; k];
-        let mut compactness;
+        let compactness;
         let mut iter = 0;
         loop {
             let mut max_shift = if iter == 0 { f64::MAX } else { 0.0 };

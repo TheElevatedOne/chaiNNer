@@ -76,3 +76,133 @@ pub fn pad_reflect(x: Tensor<4>, right: usize, bottom: usize) -> Tensor<4> {
     }
     x
 }
+
+pub fn gelu<const D: usize>(x: Tensor<D>) -> Tensor<D> {
+    activation::gelu(x)
+}
+
+pub fn mish(x: Tensor<4>) -> Tensor<4> {
+    activation::mish(x)
+}
+
+/// LayerNorm over the channel dim of NCHW (`x.mean(1)` style, biased variance).
+pub fn layer_norm_c(p: &Params, name: &str, x: Tensor<4>, eps: f64) -> Result<Tensor<4>> {
+    let c = x.dims()[1];
+    let u = x.clone().mean_dim(1);
+    let d = x - u;
+    let s = d.clone().powi_scalar(2).mean_dim(1);
+    let x = d / (s + eps).sqrt();
+    let w = p.get::<1>(&format!("{name}.weight"))?.reshape([1, c, 1, 1]);
+    let b = p.get::<1>(&format!("{name}.bias"))?.reshape([1, c, 1, 1]);
+    Ok(x * w + b)
+}
+
+/// `nn.LayerNorm(dim)` over the last dim.
+pub fn layer_norm<const D: usize>(p: &Params, name: &str, x: Tensor<D>, eps: f64) -> Result<Tensor<D>> {
+    let c = x.dims()[D - 1];
+    let u = x.clone().mean_dim(D - 1);
+    let d = x - u;
+    let s = d.clone().powi_scalar(2).mean_dim(D - 1);
+    let x = d / (s + eps).sqrt();
+    let mut shape = [1usize; D];
+    shape[D - 1] = c;
+    let w = p.get::<1>(&format!("{name}.weight"))?.reshape(shape);
+    Ok(match p.opt::<1>(&format!("{name}.bias"))? {
+        Some(b) => x * w + b.reshape(shape),
+        None => x * w,
+    })
+}
+
+/// `nn.GroupNorm(groups, c)`.
+pub fn group_norm(p: &Params, name: &str, x: Tensor<4>, groups: usize, eps: f64) -> Result<Tensor<4>> {
+    let [n, c, h, w] = x.dims();
+    let g = x.reshape([n, groups, (c / groups) * h * w]);
+    let u = g.clone().mean_dim(2);
+    let d = g - u;
+    let s = d.clone().powi_scalar(2).mean_dim(2);
+    let x = (d / (s + eps).sqrt()).reshape([n, c, h, w]);
+    let wt = p.get::<1>(&format!("{name}.weight"))?.reshape([1, c, 1, 1]);
+    let b = p.get::<1>(&format!("{name}.bias"))?.reshape([1, c, 1, 1]);
+    Ok(x * wt + b)
+}
+
+/// `nn.Linear` on the last dim.
+pub fn linear<const D: usize>(p: &Params, name: &str, x: Tensor<D>) -> Result<Tensor<D>> {
+    let w = p.get::<2>(&format!("{name}.weight"))?; // [out, in]
+    let dims = x.dims();
+    let (o, i) = (w.dims()[0], w.dims()[1]);
+    let rows: usize = dims[..D - 1].iter().product();
+    let y = x.reshape([rows, i]).matmul(w.transpose());
+    let y = match p.opt::<1>(&format!("{name}.bias"))? {
+        Some(b) => y + b.reshape([1, o]),
+        None => y,
+    };
+    let mut out = dims;
+    out[D - 1] = o;
+    Ok(y.reshape(out))
+}
+
+/// `torch.repeat_interleave(x, n, dim=1)`.
+pub fn repeat_interleave_c(x: Tensor<4>, n: usize) -> Tensor<4> {
+    let [b, c, h, w] = x.dims();
+    x.reshape([b, c, 1, h * w]).repeat_dim(2, n).reshape([b, c * n, h, w])
+}
+
+/// Channels `a..b` of NCHW.
+pub fn chans(x: Tensor<4>, a: usize, b: usize) -> Tensor<4> {
+    let [n, _, h, w] = x.dims();
+    x.slice([0..n, a..b, 0..h, 0..w])
+}
+
+/// A 1-D tensor from host values.
+pub fn floats(v: Vec<f32>, device: &burn::tensor::Device, dtype: burn::tensor::DType) -> Tensor<1> {
+    let n = v.len();
+    Tensor::<1>::from_data(burn::tensor::TensorData::new(v, [n]), burn::tensor::TensorCreationOptions::new(device.clone()).with_dtype(dtype))
+}
+
+/// `nn.BatchNorm2d` in eval mode.
+pub fn batch_norm(p: &Params, name: &str, x: Tensor<4>, eps: f64) -> Result<Tensor<4>> {
+    let c = x.dims()[1];
+    let g = |k: &str| p.get::<1>(&format!("{name}.{k}")).map(|t| t.reshape([1, c, 1, 1]));
+    Ok((x - g("running_mean")?) / (g("running_var")? + eps).sqrt() * g("weight")? + g("bias")?)
+}
+
+/// Depthwise 3x3 conv (groups = channels), padding 1.
+pub fn dwconv(p: &Params, name: &str, x: Tensor<4>) -> Result<Tensor<4>> {
+    let c = x.dims()[1];
+    let k = p.shape(&format!("{name}.weight")).map(|s| s[2]).unwrap_or(3);
+    conv_ext(p, name, x, 1, k / 2, 1, c)
+}
+
+/// `F.normalize(x, dim=-1)`.
+pub fn l2_normalize<const D: usize>(x: Tensor<D>) -> Tensor<D> {
+    let n = x.clone().powi_scalar(2).sum_dim(D - 1).sqrt().clamp_min(1e-12);
+    x / n
+}
+
+/// Zero padding on the right/bottom of NCHW.
+pub fn pad_zero(x: Tensor<4>, right: usize, bottom: usize) -> Tensor<4> {
+    if right == 0 && bottom == 0 {
+        return x;
+    }
+    x.pad((0, right, 0, bottom), burn::tensor::ops::PadMode::Constant(0.0))
+}
+
+/// `F.pad(x, (l, r, t, b), "reflect")`.
+pub fn pad_reflect4(x: Tensor<4>, l: usize, r: usize, t: usize, b: usize) -> Tensor<4> {
+    x.pad((l, r, t, b), burn::tensor::ops::PadMode::Reflect)
+}
+
+/// `F.pad(x, (-n, -n, -n, -n))`: crop n from every side.
+pub fn crop(x: Tensor<4>, n: usize) -> Tensor<4> {
+    let [b, c, h, w] = x.dims();
+    x.slice([0..b, 0..c, n..h - n, n..w - n])
+}
+
+/// `nn.ConvTranspose2d` with `{name}.weight` / `{name}.bias`.
+pub fn conv_t(p: &Params, name: &str, x: Tensor<4>, stride: usize, padding: usize) -> Result<Tensor<4>> {
+    use burn::tensor::ops::ConvTransposeOptions;
+    let w = p.get::<4>(&format!("{name}.weight"))?;
+    let b = p.opt::<1>(&format!("{name}.bias"))?;
+    Ok(module::conv_transpose2d(x, w, b, ConvTransposeOptions::new([stride, stride], [padding, padding], [0, 0], [1, 1], 1)))
+}

@@ -16,6 +16,104 @@ use crate::value::{Args, Value};
 pub fn register(r: &mut Registry) {
     r.regular("chainner:pytorch:load_model", load_model);
     r.regular("chainner:pytorch:upscale_image", upscale_image);
+    r.regular("chainner:pytorch:model_dim", model_dim);
+    r.regular("chainner:pytorch:interpolate_models", interpolate_models);
+    r.regular("chainner:pytorch:save_model", save_model);
+    r.generator("chainner:pytorch:load_models", load_models);
+}
+
+fn model_dim(_: &Ctx, a: Args) -> Result<Vec<Value>> {
+    let m = model_arg(&a, 0)?;
+    out([Value::Number(m.scale as f64), Value::Str(m.arch_name.into()), Value::Str(m.purpose.into())])
+}
+
+/// `perform_interp`: a*(1-t) + b*t per weight.
+fn interp(a: &statedict::StateDict, b: &statedict::StateDict, amount: f64) -> Result<statedict::StateDict> {
+    let amount_b = amount / 100.0;
+    let amount_a = 1.0 - amount_b;
+    let mut out = statedict::StateDict::default();
+    for k in &a.keys {
+        let (ta, tb) = (&a.map[k], b.map.get(k).ok_or_else(|| anyhow::anyhow!("These models are not compatible and able not able to be interpolated together"))?);
+        ensure!(ta.shape == tb.shape, "These models are not compatible and able not able to be interpolated together");
+        let mut t = ta.clone();
+        for (d, (x, y)) in t.data.iter_mut().zip(ta.data.iter().zip(&tb.data)) {
+            *d = ((amount_a * *x as f64) as f32 + (amount_b * *y as f64) as f32) as f32;
+        }
+        out.insert(k.clone(), t);
+    }
+    Ok(out)
+}
+
+/// `check_can_interp`: the 50% blend must load and turn a white image bright.
+fn can_interp(a: &statedict::StateDict, b: &statedict::StateDict) -> bool {
+    let mut ka = a.keys.clone();
+    let mut kb = b.keys.clone();
+    ka.sort();
+    kb.sort();
+    if ka != kb {
+        return false;
+    }
+    let Ok(m) = interp(a, b, 50.0).and_then(archs::load) else { return false };
+    let mut size = m.size_req.minimum.max(3);
+    size += size % m.size_req.multiple_of;
+    let mut img = crate::image::Image::new(size, size, m.in_nc);
+    img.data.fill(1.0);
+    let exec = Exec { device: device::cpu(), fp16: false, is_cpu: true, budget_limit_gib: 0.0 };
+    match crate::ai::upscale::run_model(&m, &exec, &img) {
+        Ok(crate::ai::tiling::TileOut::Image(o)) => o.data.iter().map(|v| *v as f64).sum::<f64>() / o.data.len() as f64 > 0.5,
+        _ => false,
+    }
+}
+
+fn interpolate_models(_: &Ctx, a: Args) -> Result<Vec<Value>> {
+    let amount = a.f64(2)?;
+    if amount == 0.0 {
+        return out([Value::Opaque(a.opaque_arc(0)?), Value::Number(100.0), Value::Number(0.0)]);
+    }
+    if amount == 100.0 {
+        return out([Value::Opaque(a.opaque_arc(1)?), Value::Number(0.0), Value::Number(100.0)]);
+    }
+    let (ma, mb) = (model_arg(&a, 0)?, model_arg(&a, 1)?);
+    ensure!(can_interp(&ma.state, &mb.state), "These models are not compatible and not able to be interpolated together");
+    let m = archs::load(interp(&ma.state, &mb.state, amount)?)?;
+    out([Value::Opaque(Arc::new(m)), Value::Number(100.0 - amount), Value::Number(amount)])
+}
+
+fn save_model(_: &Ctx, a: Args) -> Result<Vec<Value>> {
+    let m = model_arg(&a, 0)?;
+    let dir = a.path(1)?;
+    let name = a.str(2)?;
+    let format = a.str(3)?;
+    let full = dir.join(format!("{name}.{format}"));
+    if let Some(p) = full.parent() {
+        std::fs::create_dir_all(p)?;
+    }
+    match format.as_str() {
+        "pth" => statedict::save_pth(&m.state, &full)?,
+        "safetensors" => statedict::save_safetensors(&m.state, &full)?,
+        f => anyhow::bail!("Unknown weight format: {f}"),
+    }
+    out([])
+}
+
+fn load_models(_: &Ctx, a: Args) -> Result<crate::node::Generated> {
+    use crate::nodes::standard::batch::{list_glob, relpath};
+    let dir = a.path(0)?;
+    let fail_fast = a.bool(1)?;
+    let files = list_glob(&dir, "**/*", &[".pt", ".pth", ".ckpt", ".safetensors"])?;
+    let len = files.len();
+    let root = dir.clone();
+    let items = files.into_iter().enumerate().map(move |(i, path)| {
+        let mut v = load_model_path(&path)?;
+        let (Value::Path(d), Value::Str(n)) = (v.remove(1), v.remove(1)) else { unreachable!() };
+        Ok(vec![v.remove(0), Value::Str(relpath(&d, &root)), Value::Str(n), Value::Number(i as f64)])
+    });
+    Ok(crate::node::Generated {
+        outputs: vec![Value::None, Value::Path(dir), Value::None, Value::None, Value::None],
+        expected_length: len,
+        items: Box::new(items),
+        fail_fast,
+    })
 }
 
 /// `get_settings(context)` as an execution target.
@@ -31,7 +129,11 @@ pub fn exec(ctx: &Ctx) -> Exec {
 }
 
 fn load_model(_: &Ctx, a: Args) -> Result<Vec<Value>> {
-    let path = a.path(0)?;
+    load_model_path(&a.path(0)?)
+}
+
+fn load_model_path(path: &std::path::Path) -> Result<Vec<Value>> {
+    let path = path.to_path_buf();
     ensure!(path.exists(), "Model file at location {} does not exist", path.display());
     ensure!(path.is_file(), "Path {} is not a file", path.display());
     let base = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -98,9 +200,9 @@ pub fn broadcast(m: &ModelDescriptor) -> (Json, Json) {
     (
         json!({"tags": tags}),
         json!({"type": "named", "name": "PyTorchModel", "fields": {
-            "scale": {"type": "numeric-literal", "value": m.scale},
-            "inputChannels": {"type": "numeric-literal", "value": m.in_nc},
-            "outputChannels": {"type": "numeric-literal", "value": m.out_nc},
+            "scale": m.scale,
+            "inputChannels": m.in_nc,
+            "outputChannels": m.out_nc,
             "arch": {"type": "string-literal", "value": m.arch_name},
             "subType": {"type": "string-literal", "value": m.purpose},
             "size": {"type": "string-literal", "value": m.tags.join("x")},

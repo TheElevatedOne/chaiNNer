@@ -84,7 +84,7 @@ pub fn list_glob(dir: &Path, pattern: &str, extensions: &[&str]) -> Result<Vec<P
 }
 
 /// `os.path.relpath(path, start)` for a path inside `start`.
-fn relpath(path: &Path, start: &Path) -> String {
+pub fn relpath(path: &Path, start: &Path) -> String {
     match path.strip_prefix(start) {
         Ok(r) if r.as_os_str().is_empty() => ".".into(),
         Ok(r) => r.to_string_lossy().into_owned(),
