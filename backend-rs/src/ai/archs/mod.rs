@@ -18,6 +18,7 @@ mod hat;
 mod hvicidnet;
 mod mixdehaze;
 mod kair;
+mod kbnet;
 mod omnisr;
 mod plksr;
 mod realcugan;
@@ -55,6 +56,7 @@ fn loader(id: &str) -> Option<Load> {
     Some(match id {
         "Compact" => compact::load,
         "SPAN" => span::load,
+        "KBNet" => kbnet::load,
         "FFTformer" => fftformer::load,
         "CRAFT" => craft::load,
         "RetinexFormer" => retinexformer::load,

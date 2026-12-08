@@ -167,6 +167,11 @@ def models():
     from spandrel.architectures.FFTformer import FFTformer
 
     yield "fftformer", FFTformer(inp_channels=3, out_channels=3, dim=16, num_blocks=[1, 1, 2], num_refinement_blocks=1, ffn_expansion_factor=3, bias=False), None
+    from spandrel.architectures.KBNet import KBNet_l, KBNet_s
+
+    yield "kbnet_s", KBNet_s(img_channel=3, width=32, middle_blk_num=1, enc_blk_nums=[1, 1], dec_blk_nums=[1, 1], lightweight=False, ffn_scale=2), None
+    yield "kbnet_s_light", KBNet_s(img_channel=3, width=32, middle_blk_num=1, enc_blk_nums=[1, 1], dec_blk_nums=[1, 1], lightweight=True, ffn_scale=2), None
+    yield "kbnet_l", KBNet_l(inp_channels=3, out_channels=3, dim=48, num_blocks=[1, 1, 1, 1], num_refinement_blocks=1, heads=[1, 2, 4, 8], ffn_expansion_factor=1.5, bias=False), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 
