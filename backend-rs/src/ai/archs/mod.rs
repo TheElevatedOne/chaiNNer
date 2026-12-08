@@ -14,6 +14,7 @@ mod drct;
 mod esrgan;
 mod hat;
 mod hvicidnet;
+mod mixdehaze;
 mod kair;
 mod omnisr;
 mod plksr;
@@ -51,6 +52,7 @@ fn loader(id: &str) -> Option<Load> {
     Some(match id {
         "Compact" => compact::load,
         "SPAN" => span::load,
+        "MixDehazeNet" => mixdehaze::load,
         "HVICIDNet" => hvicidnet::load,
         "SeemoRe" => seemore::load,
         "DCTLSA" => dctlsa::load,

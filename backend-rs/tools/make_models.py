@@ -155,6 +155,9 @@ def models():
 
     yield "hvicidnet", HVICIDNet(channels=[16, 16, 32, 64], heads=[1, 2, 4, 8], norm=False), None
     yield "hvicidnet_norm", HVICIDNet(channels=[16, 16, 32, 64], heads=[1, 2, 4, 8], norm=True), None
+    from spandrel.architectures.MixDehazeNet import MixDehazeNet
+
+    yield "mixdehaze", MixDehazeNet(in_chans=3, out_chans=4, embed_dims=[16, 32, 64, 32, 16], depths=[1, 1, 2, 1, 1]), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 

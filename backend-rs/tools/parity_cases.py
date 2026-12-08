@@ -316,6 +316,7 @@ CASES = [
     ("pt_seemore_x2", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:seemore_x2.pth"}, 1e-3),
     ("pt_hvicidnet", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:hvicidnet.pth"}, 1e-3),
     ("pt_hvicidnet_norm", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:hvicidnet_norm.pth"}, 1e-3),
+    ("pt_mixdehaze", "chainner:pytorch:upscale_image", {0: "img:rgb", 1: "model:mixdehaze.pth"}, 1e-3),
     ("pt_load_esrgan_new", "chainner:pytorch:load_model", {0: "@models/esrgan_x4_new.pth"}),
     ("pt_load_unshuffle", "chainner:pytorch:load_model", {0: "@models/esrgan_x2_unshuffle.pth"}),
     ("pt_load_compact", "chainner:pytorch:load_model", {0: "@models/compact_x1_gray.pth"}),
