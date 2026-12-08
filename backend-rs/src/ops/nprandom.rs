@@ -67,6 +67,8 @@ const PCG_MULT: u128 = (2549297995355413924u128 << 64) + 4865540595714422341u128
 pub struct Generator {
     state: u128,
     inc: u128,
+    /// PCG64's buffered upper half for `next_uint32`.
+    uinteger: Option<u32>,
 }
 
 impl Generator {
@@ -75,7 +77,7 @@ impl Generator {
         let v = seed_sequence(seed, 4);
         let initstate = (v[0] as u128) << 64 | v[1] as u128;
         let initseq = (v[2] as u128) << 64 | v[3] as u128;
-        let mut g = Generator { state: 0, inc: (initseq << 1) | 1 };
+        let mut g = Generator { state: 0, inc: (initseq << 1) | 1, uinteger: None };
         g.step();
         g.state = g.state.wrapping_add(initstate);
         g.step();
@@ -90,6 +92,48 @@ impl Generator {
         self.step();
         let s = self.state;
         ((s >> 64) as u64 ^ s as u64).rotate_right((s >> 122) as u32)
+    }
+
+    pub fn next_u32(&mut self) -> u32 {
+        if let Some(u) = self.uinteger.take() {
+            return u;
+        }
+        let n = self.next_u64();
+        self.uinteger = Some((n >> 32) as u32);
+        n as u32
+    }
+
+    /// NumPy's `random_interval(max)`: uniform in 0..=max by masked rejection.
+    pub fn random_interval(&mut self, max: u64) -> u64 {
+        if max == 0 {
+            return 0;
+        }
+        let mut mask = max;
+        for s in [1, 2, 4, 8, 16, 32] {
+            mask |= mask >> s;
+        }
+        if max <= 0xffff_ffff {
+            loop {
+                let v = (self.next_u32() as u64) & mask;
+                if v <= max {
+                    return v;
+                }
+            }
+        }
+        loop {
+            let v = self.next_u64() & mask;
+            if v <= max {
+                return v;
+            }
+        }
+    }
+
+    /// `Generator.shuffle` of a 1-D array (Fisher-Yates from the end).
+    pub fn shuffle<T>(&mut self, v: &mut [T]) {
+        for i in (1..v.len()).rev() {
+            let j = self.random_interval(i as u64) as usize;
+            v.swap(i, j);
+        }
     }
 
     pub fn next_double(&mut self) -> f64 {
@@ -212,6 +256,9 @@ fn libm_lgamma(x: f64) -> f64 {
 mod tests {
     use super::*;
 
+    const SHUFFLE_5: [i64; 12] = [172, 79, 62, 86, 232, 100, 84, 40, 95, 23, 17, 21];
+    const PERM_77: [i64; 10] = [9, 10, 38, 35, 18, 4, 2, 27, 13, 23];
+
     #[test]
     fn matches_numpy() {
         assert_eq!(Generator::new(0).next_u64(), 0xa30febcfd9c2825f);
@@ -227,5 +274,11 @@ mod tests {
         let mut g = Generator::new(5);
         let p: Vec<i64> = (0..6).map(|_| g.poisson(25.0)).collect();
         assert_eq!(p, [25, 14, 24, 27, 32, 23]);
+        let mut a: Vec<i64> = (0..256).collect();
+        Generator::new(5).shuffle(&mut a);
+        assert_eq!(a[..12], SHUFFLE_5);
+        let mut a: Vec<i64> = (0..40).collect();
+        Generator::new(77).shuffle(&mut a);
+        assert_eq!(a[..10], PERM_77);
     }
 }

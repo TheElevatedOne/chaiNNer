@@ -4,11 +4,13 @@ pub mod adjust;
 pub mod batch;
 pub mod channel;
 pub mod compositing;
+pub mod create;
 pub mod dimension;
 pub mod filter;
 pub mod filter_misc;
 pub mod filter_more;
 pub mod modification;
+pub mod text;
 pub mod io;
 pub mod utility;
 
@@ -19,11 +21,13 @@ pub fn register(r: &mut Registry) {
     batch::register(r);
     channel::register(r);
     compositing::register(r);
+    create::register(r);
     dimension::register(r);
     filter::register(r);
     filter_misc::register(r);
     filter_more::register(r);
     modification::register(r);
+    text::register(r);
     io::register(r);
     utility::register(r);
 }

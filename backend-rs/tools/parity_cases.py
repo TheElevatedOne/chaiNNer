@@ -184,4 +184,23 @@ CASES = [
     ("ct_meanstd_rgb_scale", "chainner:image:color_transfer", {0: "img:rgba", 1: "img:rgb", 2: "mean_std", 3: "RGB", 4: 0, 5: 0}),
     ("ct_linhist", "chainner:image:color_transfer", {0: "img:rgb", 1: "img:rgba", 2: "linear_histogram"}),
     ("ct_principal", "chainner:image:color_transfer", {0: "img:rgb", 1: "img:rgba", 2: "principal_color"}),
+    # create
+    ("checkerboard", "chainner:image:create_checkerboard", {0: 70, 1: 45, 2: '{"kind":"rgb","values":[0.9,0.2,0.1]}', 3: '{"kind":"rgba","values":[0.1,0.5,0.8,0.4]}', 4: 8}),
+    ("create_color", "chainner:image:create_color", {0: '{"kind":"rgba","values":[0.1,0.5,0.8,0.4]}', 1: 30, 2: 20}),
+    ("colorwheel", "chainner:image:create_colorwheel", {0: 65}),
+    ("grad_h", "chainner:image:create_gradient", {0: 70, 1: 40, 2: '{"kind":"rgb","values":[0.9,0.2,0.1]}', 3: '{"kind":"grayscale","values":[0.3]}', 4: 0, 5: "Horizontal"}),
+    ("grad_v_rev", "chainner:image:create_gradient", {0: 70, 1: 40, 2: '{"kind":"rgb","values":[0.9,0.2,0.1]}', 3: '{"kind":"rgba","values":[0.1,0.5,0.8,0.4]}', 4: 1, 5: "Vertical"}),
+    ("grad_diag", "chainner:image:create_gradient", {0: 70, 1: 40, 2: '{"kind":"rgb","values":[0.9,0.2,0.1]}', 3: '{"kind":"rgba","values":[0.1,0.5,0.8,0.4]}', 5: "Diagonal", 6: 33, 7: 50}),
+    ("grad_radial", "chainner:image:create_gradient", {0: 71, 1: 40, 2: '{"kind":"grayscale","values":[0.3]}', 3: '{"kind":"rgb","values":[0.9,0.2,0.1]}', 5: "Radial", 8: 10, 9: 80}),
+    ("grad_conic", "chainner:image:create_gradient", {0: 70, 1: 41, 2: '{"kind":"rgb","values":[0.9,0.2,0.1]}', 3: '{"kind":"rgba","values":[0.1,0.5,0.8,0.4]}', 5: "Conic", 10: 200}),
+    ("noise_simplex", "chainner:image:create_noise", {0: 70, 1: 45, 2: 3, 3: "Simplex", 4: 13}),
+    ("noise_value_tile", "chainner:image:create_noise", {0: 50, 1: 30, 2: 9, 3: "Value Noise", 4: 7, 6: 1}),
+    ("noise_smooth_tile2", "chainner:image:create_noise", {0: 40, 1: 30, 2: 1, 3: "Smooth Value Noise", 4: 6, 6: 1, 7: 1}),
+    ("noise_simplex_sphere_pink", "chainner:image:create_noise", {0: 40, 1: 30, 2: 5, 3: "Simplex", 4: 9, 8: 1, 9: "Pink noise", 10: 3, 11: 2, 12: 2, 13: 1}),
+    # FFT near-ties can swap a few ranks
+    ("noise_blue", "chainner:image:create_noise", {0: 24, 1: 16, 2: 2, 3: "Blue Noise", 14: 1.5}, 0.01),
+    # text: Pillow's FreeType rasterizer is not reproduced; shapes and placement only
+    ("text_as_image", "chainner:image:text_as_image", {0: "Hello\nchaiNNer", 1: 0, 2: 0, 3: "center", 4: '{"kind":"rgb","values":[0.2,0.6,0.9]}', 5: 200, 6: 90, 7: "centered"}, 1.0),
+    ("text_bold_corner", "chainner:image:text_as_image", {0: "Rust", 1: 1, 2: 1, 3: "left", 4: '{"kind":"rgb","values":[1,0.9,0.1]}', 5: 120, 6: 60, 7: "bottom_right"}, 1.0),
+    ("caption", "chainner:image:caption", {0: "img:rgb", 1: "a caption", 2: 20, 3: "bottom"}, 1.0),
 ]
