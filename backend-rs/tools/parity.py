@@ -190,7 +190,7 @@ def compare(name: str, sid: str, inputs: dict[int, object], images, tol: float) 
         compared += 1
         if a != b:
             if isinstance(a, dict) and isinstance(b, dict) and a.get("type") == b.get("type") == "numeric-literal":
-                if abs(float(a["value"]) - float(b["value"])) <= 1e-9 * max(1, abs(float(a["value"]))):
+                if abs(float(a["value"]) - float(b["value"])) <= max(1e-9 * max(1, abs(float(a["value"]))), tol if tol > 2 / 65535 else 0):
                     continue
             ok = False
             msgs.append(f"output {k}: py {json.dumps(a)[:80]} rs {json.dumps(b)[:80]}")

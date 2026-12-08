@@ -2,6 +2,7 @@
 
 pub mod blend;
 pub mod cv;
+pub mod cvlab;
 pub mod nprandom;
 pub mod pil;
 pub mod resize;

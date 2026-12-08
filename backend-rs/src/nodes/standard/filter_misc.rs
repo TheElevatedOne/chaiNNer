@@ -663,34 +663,8 @@ fn lin_to_srgb(v: f64) -> f64 {
 }
 
 /// `cv2.cvtColor(BGR2LAB)` for float images (sRGB, D65).
-fn bgr_to_lab(p: &[f32]) -> [f32; 3] {
-    let (b, g, r) = (srgb_to_lin(p[0].clamp(0.0, 1.0) as f64), srgb_to_lin(p[1].clamp(0.0, 1.0) as f64), srgb_to_lin(p[2].clamp(0.0, 1.0) as f64));
-    let x = (0.412453 * r + 0.357580 * g + 0.180423 * b) / 0.950456;
-    let y = 0.212671 * r + 0.715160 * g + 0.072169 * b;
-    let z = (0.019334 * r + 0.119193 * g + 0.950227 * b) / 1.088754;
-    let f = |t: f64| if t > 0.008856 { t.cbrt() } else { 7.787 * t + 16.0 / 116.0 };
-    let (fx, fy, fz) = (f(x), f(y), f(z));
-    let l = if y > 0.008856 { 116.0 * fy - 16.0 } else { 903.3 * y };
-    [l as f32, (500.0 * (fx - fy)) as f32, (200.0 * (fy - fz)) as f32]
-}
-
-fn lab_to_bgr(p: &[f32]) -> [f32; 3] {
-    let (l, a, b) = (p[0] as f64, p[1] as f64, p[2] as f64);
-    let (y, fy) = if l <= 0.008856 * 903.3 {
-        let y = l / 903.3;
-        (y, 7.787 * y + 16.0 / 116.0)
-    } else {
-        let fy = (l + 16.0) / 116.0;
-        (fy * fy * fy, fy)
-    };
-    let inv = |f: f64| if f <= 0.206893 { (f - 16.0 / 116.0) / 7.787 } else { f * f * f };
-    let x = inv(a / 500.0 + fy) * 0.950456;
-    let z = inv(fy - b / 200.0) * 1.088754;
-    let r = 3.240479 * x - 1.53715 * y - 0.498535 * z;
-    let g = -0.969256 * x + 1.875991 * y + 0.041556 * z;
-    let bl = 0.055648 * x - 0.204043 * y + 1.057311 * z;
-    let q = |v: f64| lin_to_srgb(v.clamp(0.0, 1.0)) as f32;
-    [q(bl), q(g), q(r)]
+pub fn bgr_to_lab(p: &[f32]) -> [f32; 3] {
+    crate::ops::cvlab::bgr_to_lab(p)
 }
 
 /// Jacobi eigen decomposition of a symmetric 3×3 matrix: (values, vectors as columns).
@@ -851,7 +825,7 @@ fn color_transfer(_: &Ctx, a: Args) -> Result<Vec<Value>> {
             (0..t.len())
                 .map(|i| {
                     let p = [chans[0][i], chans[1][i], chans[2][i]];
-                    if lab { lab_to_bgr(&p) } else { p }
+                    if lab { crate::ops::cvlab::lab_to_bgr(&p, crate::ops::cvlab::simd_col(i % img.width, img.width)) } else { p }
                 })
                 .collect()
         }

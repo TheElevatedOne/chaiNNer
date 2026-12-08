@@ -15,6 +15,7 @@ ab_glyph = "0.2"
 anyhow = "1"
 arboard = { version = "3", default-features = false, features = ["image-data", "wayland-data-control"] }
 axum = "0.8"
+blake2 = "0.10"
 base64 = "0.22"
 futures = "0.3"
 # image operations of chainner_ext (chaiNNer-rs, MIT/Apache-2.0), for identical results

@@ -590,6 +590,24 @@ fn enforce_input(schema: &NodeSchema, index: usize, value: Value) -> Result<Valu
         }
         return Ok(value);
     }
+    let (what, got) = match &value {
+        Value::Image(img) => ("Image", Some(img.channels)),
+        Value::Color(c) => ("Color", Some(c.0.len())),
+        _ => ("", None),
+    };
+    if let Some(c) = got {
+        if let Some(allowed) = input.allowed_channels(what) {
+            if !allowed.contains(&c) {
+                let noun = if what == "Image" { "image" } else { "color" };
+                bail!(
+                    "The input {} only supports {} but was given {}.",
+                    input.label,
+                    format_channels(&allowed, noun, true),
+                    format_channels(&[c], noun, false)
+                );
+            }
+        }
+    }
     match input.kind.as_str() {
         "number" | "slider" => {
             let Value::Number(n) = value else { return Ok(value) };
@@ -610,6 +628,32 @@ fn enforce_input(schema: &NodeSchema, index: usize, value: Value) -> Result<Valu
             Ok(value)
         }
         _ => Ok(value),
+    }
+}
+
+/// `format_image_with_channels` / `format_color_with_channels`.
+fn format_channels(channels: &[usize], noun: &str, plural: bool) -> String {
+    let join = |s: Vec<String>| match s.len() {
+        1 => s[0].clone(),
+        2 => format!("{} and {}", s[0], s[1]),
+        _ => format!("{}, and {}", s[..s.len() - 1].join(", "), s[s.len() - 1]),
+    };
+    let name = |c: usize| match c {
+        1 => Some("grayscale"),
+        3 => Some("RGB"),
+        4 => Some("RGBA"),
+        _ => None,
+    };
+    if channels.iter().all(|c| name(*c).is_some()) {
+        let j = join(channels.iter().map(|c| name(*c).unwrap().to_string()).collect());
+        if plural { format!("{j} {noun}s") } else { format!("a {j} {noun}") }
+    } else {
+        let j = join(channels.iter().map(|c| c.to_string()).collect());
+        match (plural, noun) {
+            (true, "image") => format!("images with {j} channel(s)"),
+            (true, _) => format!("color with {j} channel(s)"),
+            (false, _) => format!("a{} {noun} with {j} channel(s)", if noun == "image" { "n" } else { "" }),
+        }
     }
 }
 

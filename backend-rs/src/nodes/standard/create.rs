@@ -74,7 +74,7 @@ fn conic(h: usize, w: usize, rotation: f64) -> Vec<f64> {
 }
 
 /// OpenCV's float `HSV2BGR` (h in degrees).
-fn hsv_to_bgr(h: f32, s: f32, v: f32) -> [f32; 3] {
+pub fn hsv_to_bgr(h: f32, s: f32, v: f32) -> [f32; 3] {
     if s == 0.0 {
         return [v, v, v];
     }

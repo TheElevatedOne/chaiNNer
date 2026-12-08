@@ -25,6 +25,32 @@ pub struct InputSchema {
     pub precision: Option<u32>,
     #[serde(default)]
     pub value: Option<Json>,
+    #[serde(rename = "type", default)]
+    pub ty: Json,
+}
+
+impl InputSchema {
+    /// Channel counts a `named` type (`Image`, `Color`) allows, if restricted.
+    pub fn allowed_channels(&self, name: &str) -> Option<Vec<usize>> {
+        fn find(j: &Json, name: &str) -> Option<Vec<usize>> {
+            match j {
+                Json::Object(o) => {
+                    if o.get("type").and_then(|t| t.as_str()) == Some("named") && o.get("name").and_then(|n| n.as_str()) == Some(name) {
+                        let c = o.get("fields")?.get("channels")?;
+                        return match c {
+                            Json::Number(n) => Some(vec![n.as_u64()? as usize]),
+                            Json::Array(a) => a.iter().map(|v| v.as_u64().map(|x| x as usize)).collect(),
+                            _ => None,
+                        };
+                    }
+                    o.values().find_map(|v| find(v, name))
+                }
+                Json::Array(a) => a.iter().find_map(|v| find(v, name)),
+                _ => None,
+            }
+        }
+        find(&self.ty, name)
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
