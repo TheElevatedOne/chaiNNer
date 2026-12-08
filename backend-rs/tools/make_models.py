@@ -182,6 +182,13 @@ def models():
     ipt = dict(patch_size=48, patch_dim=3, n_feats=24, rgb_range=1, n_colors=3, num_heads=12, num_layers=1, num_queries=1)
     yield "ipt_x2", IPT(**ipt, scale=[2]), None
     yield "ipt_x1_nompl", IPT(**ipt, scale=[1], mlp=False, no_norm=True), None
+    from spandrel.architectures.Uformer import Uformer
+
+    uf = dict(img_size=256, in_chans=3, dd_in=3, embed_dim=16, depths=[1, 2, 1, 1, 1, 1, 1, 2, 1], num_heads=[1, 2, 4, 8, 16, 16, 8, 4, 2], win_size=8, mlp_ratio=2.0)
+    yield "uformer_leff", Uformer(**uf, token_projection="linear", token_mlp="leff", modulator=True), None
+    # token_projection="conv" crashes in spandrel itself (SepConv2d gets bias as dilation)
+    yield "uformer_conv_mlp", Uformer(**uf, token_projection="linear", token_mlp="mlp", cross_modulator=True), None
+    yield "uformer_fastleff", Uformer(**uf, token_projection="linear", token_mlp="fastleff"), None
     yield "esrgan_x4_rgba", ESRGAN(in_nc=4, out_nc=4, num_filters=8, num_blocks=1, scale=4), None
 
 

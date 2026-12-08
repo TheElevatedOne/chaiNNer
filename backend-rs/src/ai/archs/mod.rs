@@ -34,7 +34,8 @@ mod span;
 mod srformer;
 mod swin2sr;
 mod swinir;
-pub mod util;
+pub mod uformer;
+mod util;
 
 type Load = fn(StateDict) -> Result<ModelDescriptor>;
 
@@ -58,6 +59,7 @@ fn loader(id: &str) -> Option<Load> {
     Some(match id {
         "Compact" => compact::load,
         "SPAN" => span::load,
+        "Uformer" => uformer::load,
         "IPT" => ipt::load,
         "MMRealSR" => mmrealsr::load,
         "KBNet" => kbnet::load,
