@@ -18,6 +18,7 @@ A case fails when it compares nothing.
 
 from __future__ import annotations
 
+VERBOSE_ERR = __import__("os").environ.get("PARITY_ERRORS") == "1"
 import json
 import os
 import sys
@@ -193,7 +194,7 @@ def compare(name: str, sid: str, inputs: dict[int, object], images, tol: float) 
         ok = False
         msgs.append(f"py={pr.get('type')} {pr.get('exception', '')[:120]} | rs={rr.get('type')} {rr.get('exception', '')[:120]}")
     elif pr.get("type") == "error":
-        msgs.append("both error")
+        msgs.append("both error" + (f" | py: {pr.get('exception', '')[:90]} | rs: {rr.get('exception', '')[:90]}" if VERBOSE_ERR else ""))
     for f in sorted(po.glob("*.png")):
         g = ro / f.name
         a = cv2.imread(str(f), cv2.IMREAD_UNCHANGED)

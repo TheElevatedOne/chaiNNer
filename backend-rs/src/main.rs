@@ -2,6 +2,7 @@
 //! Python backend (`backend/src/run.py`), so the front-end works with either.
 
 mod ai;
+mod onnx;
 mod broadcast;
 mod executor;
 mod gpu;
