@@ -12,7 +12,6 @@ pub const APP_DIR: &str = "chaiNNer-rs";
 pub struct Paths {
     pub config: PathBuf,
     pub data: PathBuf,
-    pub python_dir: PathBuf,
     pub backend_storage: PathBuf,
     pub logs: PathBuf,
 }
@@ -29,7 +28,6 @@ impl Paths {
             ),
         };
         Self {
-            python_dir: data.join("python"),
             backend_storage: data.join("backend-storage"),
             logs: data.join("logs"),
             config,
@@ -63,8 +61,6 @@ impl Default for WindowSize {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
-    pub use_system_python: bool,
-    pub system_python_location: String,
     pub startup_template: String,
     pub animate_chain: bool,
     pub snap_to_grid: bool,
@@ -83,8 +79,6 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            use_system_python: false,
-            system_python_location: String::new(),
             startup_template: String::new(),
             animate_chain: true,
             snap_to_grid: false,

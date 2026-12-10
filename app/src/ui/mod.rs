@@ -14,7 +14,7 @@ pub mod search;
 pub mod theme;
 
 use crate::backend::client::{Client, RunResponse, UsageEntry};
-use crate::backend::process::{self, BackendProcess};
+use crate::backend::process::BackendProcess;
 use crate::chain::{Chain, Edge, Loaded, Point};
 use crate::config::{Paths, Settings};
 use crate::navi::Type;
@@ -194,7 +194,6 @@ impl App {
         let (tx, ctx) = self.send();
         let url = self.opts.backend_url.clone();
         let paths = self.paths.clone();
-        let (use_system, loc) = (self.settings.use_system_python, self.settings.system_python_location.clone());
         spawn(move || {
             let send = |m: Msg| {
                 let _ = tx.send(m);
@@ -203,30 +202,8 @@ impl App {
             let (client, process) = match url {
                 Some(u) => (Client::new(u), None),
                 None => {
-                    let mut python = None;
-                    if use_system {
-                        python = process::system_python((!loc.is_empty()).then_some(loc.as_str()));
-                        if python.is_none() {
-                            send(Msg::Splash("System Python not found or too old (3.10+ needed); using the integrated Python".into(), None));
-                        }
-                    }
-                    let python = match python {
-                        Some(p) => p,
-                        None => match process::ensure_integrated_python(&paths, &|m, f| {
-                            let total = if m.starts_with("Download") { 0.3 * f } else { 0.3 + 0.1 * f };
-                            send(Msg::Splash(m.to_string(), Some(total as f32)));
-                        }) {
-                            Ok(p) => p,
-                            Err(e) => {
-                                send(Msg::Failed(format!(
-                                    "chaiNNer was unable to install its integrated Python environment ({e:#}). Please make sure you have a stable internet connection, or enable system Python in the settings."
-                                )));
-                                return;
-                            }
-                        },
-                    };
-                    send(Msg::Splash(format!("Starting backend with Python {}...", python.version), Some(0.5)));
-                    match BackendProcess::spawn(python, &paths) {
+                    send(Msg::Splash("Starting backend...".into(), Some(0.5)));
+                    match BackendProcess::spawn(&paths) {
                         Ok(p) => {
                             let p = Arc::new(p);
                             (Client::new(p.url()), Some(p))

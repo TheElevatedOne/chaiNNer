@@ -165,7 +165,7 @@ fn settings(app: &mut App, ctx: &egui::Context) {
         .frame(modal_frame())
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
-                for (i, t) in ["Appearance", "Environment", "Python", "Advanced"].iter().enumerate() {
+                for (i, t) in ["Appearance", "Environment", "Processing", "Advanced"].iter().enumerate() {
                     ui.selectable_value(&mut app.dialogs.settings_tab, i, *t);
                 }
             });
@@ -206,15 +206,8 @@ fn settings(app: &mut App, ctx: &egui::Context) {
                         });
                     }
                     2 => {
-                        let s = &mut app.settings;
-                        row(ui, "Use system Python (requires restart)", "Use system Python for chaiNNer's processing instead of the bundled Python (not recommended).", |ui| {
-                            changed |= ui.checkbox(&mut s.use_system_python, "").changed()
-                        });
-                        row(ui, "System Python location (optional)", "Path to the Python executable to use.", |ui| {
-                            changed |= ui.add(egui::TextEdit::singleline(&mut s.system_python_location).hint_text("python3").desired_width(170.0)).changed()
-                        });
                         if let Some(p) = &app.process {
-                            ui.label(RichText::new(format!("Python {} ({})", p.python.version, p.python.python)).small().color(theme::G400));
+                            ui.label(RichText::new(format!("Backend: {}", p.binary.display())).small().color(theme::G400));
                         }
                         let packages = app.packages.clone();
                         for pkg in packages.iter().filter(|p| !p.settings.is_empty()) {
@@ -309,7 +302,7 @@ fn deps(app: &mut App, ctx: &egui::Context) {
         .frame(modal_frame())
         .show(ctx, |ui| {
             if let Some(p) = &app.process {
-                ui.label(RichText::new(format!("Python {} · {}", p.python.version, p.python.python)).small().color(theme::G400));
+                ui.label(RichText::new(format!("Backend · {}", p.binary.display())).small().color(theme::G400));
             }
             let gpu = crate::gpu_env::summary();
             if !gpu.is_empty() {
@@ -523,7 +516,7 @@ fn about(app: &mut App, ctx: &egui::Context) {
         ui.label(RichText::new("chaiNNer-rs").heading().color(theme::G100));
         ui.label(format!("Version {}", super::VERSION));
         ui.add_space(8.0);
-        ui.label("A node-based image processing and AI upscaling GUI.\nRust front-end (egui) for the chaiNNer Python backend.");
+        ui.label("A node-based image processing and AI upscaling GUI.\nRust front-end (egui) and Rust processing backend.");
         ui.add_space(8.0);
         ui.label(RichText::new(format!(
             "Based on chaiNNer by the chaiNNer-org contributors (GPL-3.0).\nType system: port of Navi (MIT).\nChains are saved in chaiNNer {} format.",

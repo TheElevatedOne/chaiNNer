@@ -1,5 +1,5 @@
 //! chaiNNer: native, cross-platform front-end (egui/wgpu) for the chaiNNer
-//! Python backend.
+//! processing backend (backend-rs).
 
 mod backend;
 mod chain;
@@ -18,7 +18,7 @@ const HELP: &str = "\
 Usage: chainner-rs [OPTIONS] [CHAIN.chn]
 
 chaiNNer-rs: node-based image processing and AI upscaling (native front-end for the
-chaiNNer Python backend). CHAIN.chn is opened at start.
+chaiNNer processing backend, chainner-backend). CHAIN.chn is opened at start.
 
 Options:
   --backend URL        Use an already running backend instead of starting one
@@ -30,8 +30,8 @@ Options:
   --version            Print the version
   -h, --help           Show this help
 
-Environment: CHAINNER_PROFILE (like --profile), CHAINNER_BACKEND (directory of the
-backend's run.py), CHAINNER_VERBOSE=1 (all backend log lines),
+Environment: CHAINNER_PROFILE (like --profile), CHAINNER_BACKEND (the chainner-backend
+binary or its directory), CHAINNER_VERBOSE=1 (all backend log lines),
 HSA_OVERRIDE_GFX_VERSION (AMD ROCm; set automatically for RDNA 2/3 cards).
 ";
 
@@ -109,7 +109,7 @@ fn self_test() -> i32 {
     let text = chain::Chain::default().stringify(ui::CHAIN_VERSION);
     let map = schema::SchemaMap::default();
     check("chain round trip", chain::Chain::parse(&text, &map).is_ok_and(|l| !l.tampered_with && l.chain.nodes.is_empty()));
-    check("backend script found", backend::process::backend_script().is_ok());
+    check("backend binary found", backend::process::backend_binary().is_ok());
     if failures == 0 { 0 } else { 1 }
 }
 
