@@ -17,7 +17,9 @@ arboard = { version = "3", default-features = false, features = ["image-data", "
 axum = "0.8"
 blake2 = "0.10"
 # AI models: Burn on wgpu (Vulkan/Metal/DX12), flex for CPU mode
-burn = { version = "0.22.1", default-features = false, features = ["std", "wgpu", "flex", "fusion", "autotune"] }
+burn = { version = "0.22.1", default-features = false, features = ["std", "wgpu", "flex", "fusion", "autotune", "capture"] }
+burn-capture = "0.22.1"
+burn-ir = "0.22.1"
 half = "2"
 safetensors = "0.6"
 zip = { version = "2", default-features = false, features = ["deflate"] }

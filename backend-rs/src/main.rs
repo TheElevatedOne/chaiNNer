@@ -53,6 +53,27 @@ fn main() -> anyhow::Result<()> {
                 print!("{HELP}");
                 return Ok(());
             }
+            "--trace" => {
+                // debug: --trace MODEL H W
+                let path = PathBuf::from(args.next().unwrap_or_default());
+                let h: usize = args.next().and_then(|v| v.parse().ok()).unwrap_or(64);
+                let w: usize = args.next().and_then(|v| v.parse().ok()).unwrap_or(h);
+                let m = ai::archs::load(ai::statedict::load_file(&path)?)?;
+                let g = ai::export::trace(&m, h, w, burn::tensor::DType::F32)?;
+                println!("{}", ai::export::summary(&g));
+                return Ok(());
+            }
+            "--export" => {
+                // debug: --export MODEL OUT.onnx [fp16] [opset]
+                let path = PathBuf::from(args.next().unwrap_or_default());
+                let out = PathBuf::from(args.next().unwrap_or_default());
+                let fp16 = args.next().is_some_and(|v| v == "1");
+                let opset: i64 = args.next().and_then(|v| v.parse().ok()).unwrap_or(14);
+                let m = ai::archs::load(ai::statedict::load_file(&path)?)?;
+                let b = ai::export::to_onnx(&m, &ai::export::ExportOptions { fp16, opset, input_name: "input", output_name: "output" })?;
+                std::fs::write(&out, b)?;
+                return Ok(());
+            }
             "--ai-selftest" => {
                 let gpu = ai::device::smoke(&ai::device::gpu(0));
                 let cpu = ai::device::smoke(&ai::device::cpu());
@@ -82,7 +103,7 @@ fn main() -> anyhow::Result<()> {
                 args.next();
             }
             // flags of run.py without meaning here
-            "--close-after-start" | "--install-builtin-packages" | "--error-on-failed-node" | "--trace" => {}
+            "--close-after-start" | "--install-builtin-packages" | "--error-on-failed-node" => {}
             p if p.parse::<u16>().is_ok() => port = p.parse().unwrap(),
             other => anyhow::bail!("unknown argument {other}\n\n{HELP}"),
         }

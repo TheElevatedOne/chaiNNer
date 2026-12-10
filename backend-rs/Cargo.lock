@@ -777,6 +777,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "burn-capture"
+version = "0.22.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1c1623a8e854777c3e46796416dcd50b5689831065046d7dc64c3ef0d64eff94"
+dependencies = [
+ "burn-backend",
+ "burn-ir",
+ "burn-router",
+ "burn-std",
+ "hashbrown 0.16.1",
+ "portable-atomic",
+ "spin 0.12.3",
+]
+
+[[package]]
 name = "burn-core"
 version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -892,6 +907,7 @@ dependencies = [
  "burn-autodiff",
  "burn-backend",
  "burn-backend-extension",
+ "burn-capture",
  "burn-cubecl",
  "burn-flex",
  "burn-ndarray",
@@ -963,6 +979,7 @@ dependencies = [
  "burn-core",
  "burn-cubecl",
  "burn-fusion",
+ "burn-router",
  "burn-std",
  "num-traits",
 ]
@@ -1088,6 +1105,7 @@ dependencies = [
  "burn-cubecl",
  "burn-flex",
  "burn-fusion",
+ "burn-router",
  "burn-std",
 ]
 
@@ -1322,6 +1340,8 @@ dependencies = [
  "base64 0.22.1",
  "blake2",
  "burn",
+ "burn-capture",
+ "burn-ir",
  "futures",
  "glam",
  "globset",
@@ -2531,7 +2551,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -3362,7 +3382,7 @@ dependencies = [
  "log",
  "presser",
  "thiserror 2.0.21",
- "windows 0.61.3",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -3592,7 +3612,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.61.2",
+ "windows-core 0.62.2",
 ]
 
 [[package]]
@@ -4874,7 +4894,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "54a351c59c9045dfd196da7bc84279dbe6d891c2fc0bb19b988de169dd60f1c9"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -5023,7 +5043,7 @@ dependencies = [
  "rustc_apfloat",
  "slotmap",
  "smallvec",
- "spin 0.9.9",
+ "spin 0.12.3",
  "thiserror 2.0.21",
  "utf8-chars",
 ]
@@ -5234,7 +5254,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ad9c5423459fa2f729b8d9235fab810aa29628b171467744fc86d21460ad70d"
 dependencies = [
  "anyhow",
- "itertools 0.14.0",
+ "itertools 0.15.0",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -6971,7 +6991,7 @@ version = "2.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
 dependencies = [
- "rand 0.9.5",
+ "rand 0.10.4",
 ]
 
 [[package]]

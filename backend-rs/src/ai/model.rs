@@ -193,6 +193,11 @@ impl ModelDescriptor {
         p.clone().unwrap()
     }
 
+    /// Freshly uploaded parameters (not cached), e.g. for a capture device.
+    pub fn fresh_params(&self, device: &Device, dtype: DType) -> Params {
+        Params::new(&self.state, &self.extra, device, dtype)
+    }
+
     /// Bytes of all parameters as float32 (`sum(p.numel() * 4)`).
     pub fn param_bytes(&self) -> u64 {
         self.state.map.values().map(|t| t.numel() as u64 * 4).sum()

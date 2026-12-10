@@ -17,7 +17,16 @@ def chain(kind, out):
     nodes = [load("a", "compact_x2.onnx"), load("b", "compact_x2_b.onnx"),
              {"id": "img", "schemaId": "chainner:image:load", "nodeType": "regularNode", "inputs": parity.defaults("chainner:image:load", {0: str(W / "in" / "rgb.png")})}]
     upscale = "chainner:onnx:upscale_image"
-    if kind.startswith("ncnn_"):
+    if kind.startswith(("ptonnx_", "ptncnn_")):
+        # ptonnx_<model.pth> / ptncnn_<model.pth>: PyTorch -> Convert To ONNX/NCNN -> upscale
+        f = kind.split("_", 1)[1]
+        nodes.append({"id": "src", "schemaId": "chainner:pytorch:load_model", "nodeType": "regularNode", "inputs": parity.defaults("chainner:pytorch:load_model", {0: str(W / "models" / f)})})
+        if kind.startswith("ptonnx_"):
+            nodes.append({"id": "m", "schemaId": "chainner:pytorch:convert_to_onnx", "nodeType": "regularNode", "inputs": parity.defaults("chainner:pytorch:convert_to_onnx", {0: e("src", 0), 1: 0, 2: 14, 3: 1})})
+        else:
+            nodes.append({"id": "m", "schemaId": "chainner:pytorch:convert_to_ncnn", "nodeType": "regularNode", "inputs": parity.defaults("chainner:pytorch:convert_to_ncnn", {0: e("src", 0), 1: 0})})
+            upscale = "chainner:ncnn:upscale_image"
+    elif kind.startswith("ncnn_"):
         nodes.append(load("src", kind[5:] + ".onnx"))
         nodes.append({"id": "m", "schemaId": "chainner:onnx:convert_to_ncnn", "nodeType": "regularNode", "inputs": parity.defaults("chainner:onnx:convert_to_ncnn", {0: e("src", 0), 1: 0})})
         upscale = "chainner:ncnn:upscale_image"

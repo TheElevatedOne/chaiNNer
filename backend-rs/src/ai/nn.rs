@@ -63,18 +63,8 @@ pub fn upsample_nearest(x: Tensor<4>, s: usize) -> Tensor<4> {
 
 /// Reflect padding on the right/bottom up to a multiple (`pad_to_multiple`).
 pub fn pad_reflect(x: Tensor<4>, right: usize, bottom: usize) -> Tensor<4> {
-    let [n, c, h, w] = x.dims();
-    let mut x = x;
-    if right > 0 {
-        let cols: Vec<Tensor<4>> = (0..right).map(|i| x.clone().slice([0..n, 0..c, 0..h, (w - 2 - i)..(w - 1 - i)])).collect();
-        x = Tensor::cat([vec![x], cols].concat(), 3);
-    }
-    let w2 = w + right;
-    if bottom > 0 {
-        let rows: Vec<Tensor<4>> = (0..bottom).map(|i| x.clone().slice([0..n, 0..c, (h - 2 - i)..(h - 1 - i), 0..w2])).collect();
-        x = Tensor::cat([vec![x], rows].concat(), 2);
-    }
-    x
+    // one Pad op (also for zero amounts), so exported graphs don't depend on the input size
+    x.pad((0, right, 0, bottom), burn::tensor::ops::PadMode::Reflect)
 }
 
 pub fn gelu<const D: usize>(x: Tensor<D>) -> Tensor<D> {

@@ -26,6 +26,8 @@ pub fn register(r: &mut Registry) {
     r.regular("chainner:pytorch:interpolate_models", interpolate_models);
     r.regular("chainner:pytorch:save_model", save_model);
     r.generator("chainner:pytorch:load_models", load_models);
+    r.regular("chainner:pytorch:convert_to_onnx", convert_to_onnx);
+    r.regular("chainner:pytorch:convert_to_ncnn", convert_to_ncnn);
 }
 
 fn model_dim(_: &Ctx, a: Args) -> Result<Vec<Value>> {
@@ -308,4 +310,98 @@ pub fn broadcast(m: &ModelDescriptor) -> (Json, Json) {
             "tiling": tiling,
         }}),
     )
+}
+
+// ---------------------------------------------------------------- conversion
+
+fn onnx_supported(m: &ModelDescriptor) -> bool {
+    !matches!(m.arch_id, "SCUNet" | "SAFMN" | "CRAFT")
+}
+
+fn convert_to_onnx(ctx: &Ctx, a: Args) -> Result<Vec<Value>> {
+    let m = model_arg(&a, 0)?;
+    let fp16 = a.i64(1)? != 0;
+    let opset = a.i64(2)?;
+    let verify = a.i64(3)? != 0;
+    ensure!(onnx_supported(m), "{} is not supported for ONNX conversion at this time.", m.arch_name);
+    let ex = exec(ctx);
+    if fp16 {
+        ensure!(ex.fp16, "PyTorch fp16 mode must be supported and turned on in settings to convert model as fp16.");
+        ensure!(m.supports_half, "This {} model does not support FP16. Please convert as FP32.", m.arch_name);
+    }
+    let bytes = crate::ai::export::to_onnx(m, &crate::ai::export::ExportOptions { fp16, opset, input_name: "input", output_name: "output" })?;
+    let model = crate::nodes::onnx::load_bytes(bytes)?;
+    ensure!(model.sub_type == "Generic");
+    if verify {
+        verify_models(m, &model, &ex, fp16)?;
+    }
+    out([Value::Opaque(Arc::new(model)), Value::Str(if fp16 { "fp16" } else { "fp32" }.into()), Value::Str(format!("opset{opset}"))])
+}
+
+/// `verify_models`: a 16px (+padding) random input through both, `assert_allclose(rtol=0.01, atol=0.001)`.
+fn verify_models(m: &ModelDescriptor, onnx: &crate::nodes::onnx::OnnxModel, ex: &Exec, fp16: bool) -> Result<()> {
+    let (pw, ph) = m.size_req.padding(16, 16);
+    let size = 16 + pw.max(ph);
+    let mut seed = 0x2545_f491_4f6c_dd1du64;
+    let data: Vec<f32> = (0..size * size * m.in_nc)
+        .map(|_| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 40) as f32 / (1u64 << 24) as f32
+        })
+        .collect();
+    let img = Image::from_data(size, size, m.in_nc, data)?;
+    let dtype = if fp16 { burn::tensor::DType::F16 } else { burn::tensor::DType::F32 };
+    let p = m.params(&ex.device, dtype);
+    let x = crate::ai::upscale::to_tensor(&img, &ex.device, dtype);
+    let torch_out = crate::ai::upscale::from_tensor(m.net.forward(&p, x)?.clamp(0.0, 1.0))?;
+    let dev = device::cpu();
+    let session = onnx.session(&dev)?;
+    let (t, shape) = crate::nodes::onnx::image_to_input(&img, false, &dev)?;
+    let (y, ys) = session.run(t, shape, &|| Ok(()))?;
+    let onnx_out = crate::nodes::onnx::output_to_image(y, &ys, false)?;
+    ensure!(
+        torch_out.data.len() == onnx_out.data.len(),
+        "\nNot equal to tolerance rtol=0.01, atol=0.001\n\n(shapes ({}, {}, {}), ({}, {}, {}) mismatch)",
+        torch_out.height,
+        torch_out.width,
+        torch_out.channels,
+        onnx_out.height,
+        onnx_out.width,
+        onnx_out.channels
+    );
+    let (mut bad, mut max_abs, mut max_rel) = (0usize, 0f64, 0f64);
+    for (&a, &b) in torch_out.data.iter().zip(&onnx_out.data) {
+        let d = (a as f64 - b as f64).abs();
+        max_abs = max_abs.max(d);
+        if b != 0.0 {
+            max_rel = max_rel.max(d / (b as f64).abs());
+        }
+        if d > 0.001 + 0.01 * (b as f64).abs() {
+            bad += 1;
+        }
+    }
+    let n = torch_out.data.len();
+    ensure!(
+        bad == 0,
+        "\nNot equal to tolerance rtol=0.01, atol=0.001\n\nMismatched elements: {bad} / {n} ({:.3}%)\nMax absolute difference: {max_abs:.8}\nMax relative difference: {max_rel:.8}",
+        bad as f64 * 100.0 / n as f64
+    );
+    Ok(())
+}
+
+fn convert_to_ncnn(_: &Ctx, a: Args) -> Result<Vec<Value>> {
+    let m = model_arg(&a, 0)?;
+    let fp16 = a.i64(1)? != 0;
+    ensure!(
+        onnx_supported(m) && !matches!(m.arch_id, "HAT" | "DAT" | "OmniSR" | "SwinIR" | "Swin2SR" | "SCUNet" | "SPAN" | "SRFormer"),
+        "{} is not supported for NCNN conversions at this time.",
+        m.arch_name
+    );
+    // intermediate conversion to ONNX is always fp32
+    let bytes = crate::ai::export::to_onnx(m, &crate::ai::export::ExportOptions { fp16: false, opset: 14, input_name: "data", output_name: "output" })?;
+    let bytes = crate::onnx::optimize::optimize(&bytes).unwrap_or(bytes);
+    let model = crate::nodes::ncnn::NcnnModel::new(crate::onnx::to_ncnn::convert(&bytes, fp16)?)?;
+    out([Value::Opaque(Arc::new(model)), Value::Str(if fp16 { "fp16" } else { "fp32" }.into())])
 }
