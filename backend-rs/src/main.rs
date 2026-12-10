@@ -67,7 +67,7 @@ fn main() -> anyhow::Result<()> {
                 let w: usize = args.next().and_then(|v| v.parse().ok()).unwrap_or(h);
                 let m = ai::archs::load(ai::statedict::load_file(&path)?)?;
                 let g = ai::export::trace(&m, h, w, burn::tensor::DType::F32)?;
-                println!("{}", ai::export::summary(&g));
+                println!("{}", ai::export::summary(&g.0));
                 return Ok(());
             }
             "--export" => {

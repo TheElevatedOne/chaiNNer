@@ -38293,6 +38293,149 @@
    "_channels": {}
   },
   {
+   "schemaId": "chainner:ncnn:convert_to_onnx",
+   "name": "Convert To ONNX",
+   "category": "ncnn",
+   "nodeGroup": "ncnn/utility",
+   "inputs": [
+    {
+     "id": 0,
+     "type": "NcnnNetwork",
+     "conversions": [],
+     "adapt": null,
+     "typeDefinitions": null,
+     "kind": "generic",
+     "label": "NCNN Model",
+     "optional": false,
+     "hasHandle": true,
+     "description": null,
+     "hint": false,
+     "suggest": false,
+     "fused": null
+    },
+    {
+     "id": 1,
+     "type": "Opset",
+     "conversions": [],
+     "adapt": null,
+     "typeDefinitions": "let Opset = Opset::Opset14 | Opset::Opset15 | Opset::Opset16 | Opset::Opset17;\nstruct Opset::Opset14;\nstruct Opset::Opset15;\nstruct Opset::Opset16;\nstruct Opset::Opset17;",
+     "kind": "dropdown",
+     "label": "Opset",
+     "optional": false,
+     "hasHandle": false,
+     "description": null,
+     "hint": false,
+     "suggest": false,
+     "fused": null,
+     "options": [
+      {
+       "option": "14",
+       "value": 14,
+       "type": "Opset::Opset14",
+       "condition": null,
+       "icon": null
+      },
+      {
+       "option": "15",
+       "value": 15,
+       "type": "Opset::Opset15",
+       "condition": null,
+       "icon": null
+      },
+      {
+       "option": "16",
+       "value": 16,
+       "type": "Opset::Opset16",
+       "condition": null,
+       "icon": null
+      },
+      {
+       "option": "17",
+       "value": 17,
+       "type": "Opset::Opset17",
+       "condition": null,
+       "icon": null
+      }
+     ],
+     "def": 14,
+     "preferredStyle": "dropdown",
+     "labelStyle": "default",
+     "groups": []
+    }
+   ],
+   "outputs": [
+    {
+     "id": 0,
+     "type": "OnnxGenericModel & OnnxModel { scaleHeight: Input0.scale, scaleWidth: Input0.scale, inputChannels: Input0.inputChannels, outputChannels: Input0.outputChannels }",
+     "label": "ONNX Model",
+     "neverReason": null,
+     "kind": "generic",
+     "hasHandle": true,
+     "passthroughOf": null,
+     "description": null,
+     "suggest": false
+    },
+    {
+     "id": 1,
+     "type": {
+      "type": "union",
+      "items": [
+       {
+        "type": "intersection",
+        "items": [
+         "string",
+         "\n                let opset = Input1;\n                match opset {\n                    Opset::Opset14 => \"opset14\",\n                    Opset::Opset15 => \"opset15\",\n                    Opset::Opset16 => \"opset16\",\n                    Opset::Opset17 => \"opset17\",\n                }\n            "
+        ]
+       },
+       {
+        "type": "intersection",
+        "items": [
+         "Error",
+         "string"
+        ]
+       },
+       {
+        "type": "intersection",
+        "items": [
+         "Error",
+         "\n                let opset = Input1;\n                match opset {\n                    Opset::Opset14 => \"opset14\",\n                    Opset::Opset15 => \"opset15\",\n                    Opset::Opset16 => \"opset16\",\n                    Opset::Opset17 => \"opset17\",\n                }\n            "
+        ]
+       }
+      ]
+     },
+     "label": "Opset",
+     "neverReason": null,
+     "kind": "generic",
+     "hasHandle": true,
+     "passthroughOf": null,
+     "description": null,
+     "suggest": false
+    }
+   ],
+   "groupLayout": [
+    0,
+    1
+   ],
+   "iteratorInputs": [],
+   "iteratorOutputs": [],
+   "keyInfo": null,
+   "suggestions": [],
+   "description": "Convert an NCNN model to ONNX.\n\nThe model keeps working for any image size where its layers allow it; otherwise it is exported for one fixed input size.\n\nIt is recommended to save converted models as a separate step, then load the converted models instead of converting them every time you run the chain.",
+   "seeAlso": [],
+   "icon": "ONNX",
+   "kind": "regularNode",
+   "hasSideEffects": false,
+   "deprecated": false,
+   "features": [],
+   "_package": "chaiNNer_ncnn",
+   "_lazy": [],
+   "_unclipped": [
+    0,
+    1
+   ],
+   "_channels": {}
+  },
+  {
    "schemaId": "chainner:ncnn:load_models",
    "name": "Load Models",
    "category": "ncnn",
@@ -39651,6 +39794,62 @@
    "_unclipped": [
     0,
     1
+   ],
+   "_channels": {}
+  },
+  {
+   "schemaId": "chainner:onnx:convert_to_pytorch",
+   "name": "Convert To PyTorch",
+   "category": "onnx",
+   "nodeGroup": "onnx/utility",
+   "inputs": [
+    {
+     "id": 0,
+     "type": "OnnxGenericModel",
+     "conversions": [],
+     "adapt": null,
+     "typeDefinitions": null,
+     "kind": "generic",
+     "label": "ONNX Model",
+     "optional": false,
+     "hasHandle": true,
+     "description": null,
+     "hint": false,
+     "suggest": false,
+     "fused": null
+    }
+   ],
+   "outputs": [
+    {
+     "id": 0,
+     "type": "PyTorchModel { scale: Input0.scaleWidth & Input0.scaleHeight, inputChannels: Input0.inputChannels, outputChannels: Input0.outputChannels }",
+     "label": "PyTorch Model",
+     "neverReason": null,
+     "kind": "generic",
+     "hasHandle": true,
+     "passthroughOf": null,
+     "description": null,
+     "suggest": false
+    }
+   ],
+   "groupLayout": [
+    0
+   ],
+   "iteratorInputs": [],
+   "iteratorOutputs": [],
+   "keyInfo": null,
+   "suggestions": [],
+   "description": "Convert an ONNX model back to a PyTorch model.\n\nThis works for ONNX models exported from PyTorch (by chaiNNer or with torch.onnx), because they keep the names of the model's weights. The architecture is detected like for a .pth file, and the result is checked against the ONNX model.",
+   "seeAlso": [],
+   "icon": "PyTorch",
+   "kind": "regularNode",
+   "hasSideEffects": false,
+   "deprecated": false,
+   "features": [],
+   "_package": "chaiNNer_onnx",
+   "_lazy": [],
+   "_unclipped": [
+    0
    ],
    "_channels": {}
   },

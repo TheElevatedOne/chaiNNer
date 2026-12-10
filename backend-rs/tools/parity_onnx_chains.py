@@ -44,6 +44,8 @@ for kind in KINDS:
         r, _ = parity.run(url, chain(kind, o))
         print(kind, lab, r.get("type"), r.get("exception", "")[:150])
         res.append(cv2.imread(str(o / "out.png"), -1))
-    if all(x is not None for x in res):
+    if all(x is not None for x in res) and res[0].shape != res[1].shape:
+        print(kind, "shape py", res[0].shape, "rs", res[1].shape)
+    elif all(x is not None for x in res):
         d = np.abs(res[0].astype(float) - res[1].astype(float)) / 65535
         print(kind, "max %.2e mean %.2e" % (d.max(), d.mean()))

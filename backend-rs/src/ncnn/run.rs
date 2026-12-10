@@ -5,9 +5,9 @@
 use std::collections::HashMap;
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
-use burn::tensor::activation::{gelu, relu, sigmoid, softmax};
-use burn::tensor::module::{avg_pool2d, conv_transpose2d, conv2d, max_pool2d};
-use burn::tensor::ops::{AvgPoolOptions, ConvOptions, ConvTransposeOptions, MaxPoolOptions, PadMode};
+use burn::tensor::activation::{gelu, leaky_relu, prelu, relu, sigmoid, softmax};
+use burn::tensor::module::{avg_pool2d, conv_transpose2d, conv2d, interpolate, max_pool2d};
+use burn::tensor::ops::{AvgPoolOptions, ConvOptions, ConvTransposeOptions, InterpolateMode, InterpolateOptions, MaxPoolOptions, PadMode};
 use burn::tensor::{DType, Device, Int, Tensor, TensorCreationOptions, TensorData};
 
 use super::model::{Layer, Model};
@@ -34,11 +34,7 @@ pub struct Net {
 fn act(x: Tensor<4>, ty: i64, p: &[f64]) -> Tensor<4> {
     match ty {
         1 => relu(x),
-        2 => {
-            let s = p.first().copied().unwrap_or(0.0);
-            let m = x.clone().lower_elem(0.0);
-            x.clone().mask_where(m, x * s)
-        }
+        2 => leaky_relu(x, p.first().copied().unwrap_or(0.0)),
         3 => x.clamp(p.first().copied().unwrap_or(f32::MIN as f64), p.get(1).copied().unwrap_or(f32::MAX as f64)),
         4 => sigmoid(x),
         5 => x.clone() * (x.exp() + 1.0).log().tanh(),
@@ -199,9 +195,15 @@ impl Net {
                 let b = x()?;
                 let [c, _, _] = b.chw();
                 let n = pi(0) as usize;
-                let slope = if n == 1 { self.w(i, "slope")? } else { self.per_channel(i, "slope", c)? };
-                let m = b.t.clone().lower_elem(0.0);
-                one(b.t.clone().mask_where(m, b.t * slope), b.dims)
+                if b.dims == 3 && (n == 1 || n == c) {
+                    // (exports as PRelu)
+                    let w = self.w(i, "slope")?.reshape([n]);
+                    one(prelu(b.t, w), b.dims)
+                } else {
+                    let slope = if n == 1 { self.w(i, "slope")? } else { self.per_channel(i, "slope", c)? };
+                    let m = b.t.clone().lower_elem(0.0);
+                    one(b.t.clone().mask_where(m, b.t * slope), b.dims)
+                }
             }
             "Sigmoid" => {
                 let b = x()?;
@@ -432,6 +434,53 @@ impl Net {
                 };
                 one(t, 3)
             }
+            "Reduction" => {
+                let b = x()?;
+                let d = b.dims;
+                let all = pi(1) != 0;
+                let keep = pi(4) != 0;
+                let coeff = pf(2);
+                // tensor indexes of the reduced axes (ncnn axes count from c, or from the end)
+                let mut axes: Vec<usize> = if all {
+                    (4 - d..4).collect()
+                } else {
+                    p(3).list().iter().skip(1).map(|v| {
+                        let a = v.i();
+                        let a = if a < 0 { a + d as i64 } else { a };
+                        4 - d + a as usize
+                    }).collect()
+                };
+                axes.sort_unstable();
+                axes.dedup();
+                let mut t = b.t;
+                for &ax in &axes {
+                    t = match pi(0) {
+                        0 => t.sum_dim(ax),
+                        2 => (t.clone() * t).sum_dim(ax),
+                        3 => t.mean_dim(ax),
+                        4 => t.max_dim(ax),
+                        5 => t.min_dim(ax),
+                        6 => t.prod_dim(ax),
+                        o => bail!("unsupported Reduction operation {o}"),
+                    };
+                }
+                if coeff != 1.0 {
+                    t = t * coeff;
+                }
+                if keep {
+                    one(t, d)
+                } else {
+                    // drop the reduced axes, keeping the [1, c, h, w] layout right-aligned
+                    let dims = t.dims();
+                    let rest: Vec<usize> = (4 - d..4).filter(|i| !axes.contains(i)).map(|i| dims[i]).collect();
+                    let nd = rest.len().max(1);
+                    let mut shape = [1usize; 4];
+                    for (k, v) in rest.iter().enumerate() {
+                        shape[4 - rest.len() + k] = *v;
+                    }
+                    one(t.reshape(shape), nd)
+                }
+            }
             "Softmax" => {
                 let b = x()?;
                 let mut axis = pi(0);
@@ -598,6 +647,12 @@ impl Net {
             let shape = if along_h { [1, 1, n, 1] } else { [1, 1, 1, n] };
             Tensor::<4>::from_data(TensorData::new(v, shape), TensorCreationOptions::new(self.dev.clone()).with_dtype(DType::F32))
         };
+        // integer factors: the same as interpolate (which exports as a size-independent Resize)
+        let int = |f: f64| f >= 1.0 && f.fract() == 0.0;
+        if !sized && int(hs) && int(ws) && (ty == 1 || (ty == 2 && !align)) {
+            let mode = if ty == 1 { InterpolateMode::Nearest } else { InterpolateMode::Bilinear };
+            return Ok(interpolate(t, InterpolateOptions::new(mode).with_align_corners(false).with_output_size([oh, ow])));
+        }
         match ty {
             1 => {
                 let fy = if sized { h as f32 / oh as f32 } else { 1.0 / hs as f32 };

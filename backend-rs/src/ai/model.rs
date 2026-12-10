@@ -70,6 +70,11 @@ impl Params {
         Params::new(sd, &StateDict::default(), device, dtype)
     }
 
+    /// Every parameter (flat), by state-dict key.
+    pub fn tensors(&self) -> impl Iterator<Item = (&String, &Tensor<1>)> {
+        self.map.iter()
+    }
+
     pub fn has(&self, k: &str) -> bool {
         self.map.contains_key(k)
     }

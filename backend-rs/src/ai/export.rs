@@ -8,7 +8,7 @@
 //! a pad-to-`Q` prologue and a crop epilogue. When nothing generalizes (e.g. attention
 //! masks built on the host), the model is exported for one fixed input size.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::{Result, anyhow, bail, ensure};
 use burn::tensor::{DType, Device, Tensor, TensorCreationOptions, TensorData};
@@ -18,20 +18,77 @@ use burn_ir::{
     TensorId, TensorIr,
 };
 
-use super::model::ModelDescriptor;
+use super::model::{ModelDescriptor, SizeReq};
 use crate::onnx::proto::{Field, Msg};
 
-/// Record `model.forward` on a `[1, in_nc, h, w]` input.
-pub fn trace(model: &ModelDescriptor, h: usize, w: usize, dtype: DType) -> Result<CapturedGraph> {
+/// Something whose forward pass can be recorded: a PyTorch-type model, an NCNN network.
+pub trait Source {
+    fn label(&self) -> String;
+    fn in_nc(&self) -> usize;
+    fn size_req(&self) -> SizeReq;
+    /// Clamp the output to [0, 1] (spandrel's ImageModelDescriptor does).
+    fn clamp(&self) -> bool;
+    /// Run the forward pass on `dev` (create the weights there); `names` gets the
+    /// state-dict key of every parameter tensor, for naming ONNX initializers.
+    fn run(&self, dev: &Device, dtype: DType, x: Tensor<4>, names: &mut HashMap<TensorId, String>) -> Result<Tensor<4>>;
+    /// State-dict shapes by key.
+    fn param_shapes(&self) -> HashMap<String, Vec<usize>> {
+        HashMap::new()
+    }
+    /// State-dict keys in order.
+    fn param_keys(&self) -> Vec<String> {
+        vec![]
+    }
+    /// A state-dict tensor (shape, values).
+    fn param_data(&self, _k: &str) -> Option<(Vec<usize>, Vec<f32>)> {
+        None
+    }
+}
+
+impl Source for ModelDescriptor {
+    fn label(&self) -> String {
+        self.arch_name.to_string()
+    }
+    fn in_nc(&self) -> usize {
+        self.in_nc
+    }
+    fn size_req(&self) -> SizeReq {
+        self.size_req
+    }
+    fn clamp(&self) -> bool {
+        true
+    }
+    fn run(&self, dev: &Device, dtype: DType, x: Tensor<4>, names: &mut HashMap<TensorId, String>) -> Result<Tensor<4>> {
+        let params = self.fresh_params(dev, dtype);
+        for (k, t) in params.tensors() {
+            if let Ok(p) = t.clone().try_into_primitive::<CaptureBackend>() {
+                names.insert(p.id(), k.clone());
+            }
+        }
+        self.net.forward(&params, x)
+    }
+    fn param_shapes(&self) -> HashMap<String, Vec<usize>> {
+        self.state.keys.iter().map(|k| (k.clone(), self.state.map[k].shape.clone())).collect()
+    }
+    fn param_keys(&self) -> Vec<String> {
+        self.state.keys.clone()
+    }
+    fn param_data(&self, k: &str) -> Option<(Vec<usize>, Vec<f32>)> {
+        self.state.get(k).map(|t| (t.shape.clone(), t.data.clone()))
+    }
+}
+
+/// Record the forward pass of `src` on a `[1, in_nc, h, w]` input.
+pub fn trace(src: &dyn Source, h: usize, w: usize, dtype: DType) -> Result<(CapturedGraph, HashMap<TensorId, String>)> {
     let dev = Device::capture();
     let mut err = None;
+    let mut names = HashMap::new();
     let g = dev
         .capture_scope(|scope| {
-            let params = model.fresh_params(&dev, dtype);
-            let n = model.in_nc * h * w;
-            let x = Tensor::<4>::from_data(TensorData::new(vec![0.5f32; n], [1, model.in_nc, h, w]), TensorCreationOptions::new(dev.clone()).with_dtype(dtype));
+            let n = src.in_nc() * h * w;
+            let x = Tensor::<4>::from_data(TensorData::new(vec![0.5f32; n], [1, src.in_nc(), h, w]), TensorCreationOptions::new(dev.clone()).with_dtype(dtype));
             let xid = x.clone().try_into_primitive::<CaptureBackend>().map(|t| t.id());
-            let y = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| model.net.forward(&params, x)));
+            let y = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| src.run(&dev, dtype, x, &mut names)));
             let y = match y {
                 Ok(y) => y,
                 Err(p) => Err(anyhow!("{}", p.downcast_ref::<String>().cloned().or(p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default())),
@@ -56,9 +113,12 @@ pub fn trace(model: &ModelDescriptor, h: usize, w: usize, dtype: DType) -> Resul
         })
         .map_err(|e| anyhow!("graph capture failed: {e}"));
     if let Some(e) = err {
+        if format!("{e:#}").contains("has no concrete value") {
+            bail!("the model makes decisions based on the image's content while it runs, which a fixed ONNX graph can't express");
+        }
         return Err(e);
     }
-    g
+    Ok((g?, names))
 }
 
 /// Debug: op histogram of a trace.
@@ -470,9 +530,11 @@ struct Lowered {
     /// canonical index -> constant data
     values: HashMap<usize, TensorData>,
     output: usize,
+    /// canonical index -> state-dict key (parameters)
+    names: HashMap<usize, String>,
 }
 
-fn lower_trace(g: &CapturedGraph) -> Result<Lowered> {
+fn lower_trace((g, pnames): &(CapturedGraph, HashMap<TensorId, String>)) -> Result<Lowered> {
     let mut idx: HashMap<TensorId, usize> = HashMap::new();
     let mut shapes = vec![];
     let mut dtypes = vec![];
@@ -515,7 +577,8 @@ fn lower_trace(g: &CapturedGraph) -> Result<Lowered> {
         }
     }
     let output = *idx.get(g.graph.outputs.first().ok_or_else(|| anyhow!("trace has no output"))?).ok_or_else(|| anyhow!("output not produced"))?;
-    Ok(Lowered { ops, shapes, dtypes, values, output })
+    let names = pnames.iter().filter_map(|(t, k)| idx.get(t).map(|&i| (i, k.clone()))).collect();
+    Ok(Lowered { ops, shapes, dtypes, values, output, names })
 }
 
 fn cid(t: TensorId) -> usize {
@@ -693,6 +756,7 @@ struct Merged {
     dtypes: Vec<DType>,
     values: HashMap<usize, TensorData>,
     output: usize,
+    names: HashMap<usize, String>,
 }
 
 fn merge(ls: &[Lowered], sizes: &[(i64, i64)], square: bool) -> Result<Merged> {
@@ -731,7 +795,7 @@ fn merge(ls: &[Lowered], sizes: &[(i64, i64)], square: bool) -> Result<Merged> {
             ensure!(w.shape() == v.shape() && w.as_bytes() == v.as_bytes(), "constants depend on the input size");
         }
     }
-    Ok(Merged { ops, shapes, dtypes: a.dtypes.clone(), values: a.values.clone(), output: a.output })
+    Ok(Merged { ops, shapes, dtypes: a.dtypes.clone(), values: a.values.clone(), output: a.output, names: a.names.clone() })
 }
 
 // ------------------------------------------------------------------ host constants
@@ -846,10 +910,40 @@ struct Em {
     /// [1]-shaped int64 tensors holding H and W of the core input, and of the original input
     hw: (String, String),
     hw_orig: (String, String),
+    /// tensors whose H/W `hw`/`hw_orig` are (computed on first use)
+    core_name: String,
+    orig_name: String,
     opset: i64,
+    /// constant index -> state-dict key, and the keys' shapes (initializers that hold a
+    /// parameter as it is in the state dict are named after it)
+    param_names: HashMap<usize, String>,
+    param_shapes: HashMap<String, Vec<usize>>,
+    used_names: HashSet<String>,
+    /// initializers that hold a parameter in another shape: (initializer, key)
+    aliases: Vec<(String, String)>,
+    /// constants that are a transposed 2-D parameter
+    transposed: HashSet<usize>,
 }
 
 impl Em {
+    /// `[1]` int64 tensors with H and W of the core input (or the original input).
+    fn hw_pair(&mut self, orig: bool) -> (String, String) {
+        let cur = if orig { &self.hw_orig } else { &self.hw };
+        if !cur.0.is_empty() {
+            return cur.clone();
+        }
+        let x = if orig { self.orig_name.clone() } else { self.core_name.clone() };
+        let sh = self.op1("Shape", &[&x], vec![]);
+        let i2 = self.ints(&[2]);
+        let i3 = self.ints(&[3]);
+        let r = (self.op1("Gather", &[&sh, &i2], vec![attr_i("axis", 0)]), self.op1("Gather", &[&sh, &i3], vec![attr_i("axis", 0)]));
+        if orig {
+            self.hw_orig = r.clone();
+        } else {
+            self.hw = r.clone();
+        }
+        r
+    }
     fn fresh(&mut self, p: &str) -> String {
         self.n += 1;
         format!("/{p}_{}", self.n)
@@ -889,7 +983,19 @@ impl Em {
             return n.clone();
         }
         let c = self.consts.get(&i).cloned().expect("tensor used before it is produced");
-        let name = format!("/w{i}");
+        let name = match self.param_names.get(&i) {
+            Some(k) if !self.used_names.contains(k) && !self.transposed.contains(&i) && self.param_shapes.get(k) == Some(&c.dims) => {
+                self.used_names.insert(k.clone());
+                k.clone()
+            }
+            Some(k) => {
+                let n = format!("/w{i}");
+                let k = if self.transposed.contains(&i) { format!("{k}\u{1}T") } else { k.clone() };
+                self.aliases.push((n.clone(), k));
+                n
+            }
+            _ => format!("/w{i}"),
+        };
         self.inits.push(tensor_proto(&name, &c.dims.iter().map(|&d| d as i64).collect::<Vec<_>>(), c.dtype, &c.v));
         self.emitted_consts.insert(i, name.clone());
         name
@@ -902,7 +1008,7 @@ impl Em {
         let r = if e.is_const() {
             self.init(&[1], DType::I64, &[(e.c / e.d) as f64])
         } else {
-            let (rh, rw) = if orig { self.hw_orig.clone() } else { self.hw.clone() };
+            let (rh, rw) = self.hw_pair(orig);
             let (mut hn, mut wn) = (rh.clone(), rw.clone());
             if e.q > 1 {
                 let q = self.init(&[1], DType::I64, &[e.q as f64]);
@@ -1024,12 +1130,103 @@ fn fold(o: &L, ins: &[&HostT], out_shape: &[usize], out_dtype: DType) -> Option<
 }
 
 /// Converts the merged graph to ONNX nodes; returns the core output name.
+/// Reshape → Transpose([0,1,4,2,5,3]) → Reshape chains that are a pixel shuffle:
+/// (op index of the last Reshape → (source tensor, block size)) and the ops it replaces.
+fn pixel_shuffles(m: &Merged) -> (HashMap<usize, (usize, i64)>, HashSet<usize>) {
+    let mut producer: HashMap<usize, usize> = HashMap::new();
+    let mut uses: HashMap<usize, usize> = HashMap::new();
+    for (k, (o, _)) in m.ops.iter().enumerate() {
+        for &t in &o.outs {
+            producer.insert(cid(t), k);
+        }
+        for &t in &o.ins {
+            *uses.entry(cid(t)).or_default() += 1;
+        }
+    }
+    let cst = |e: &E| e.is_const().then_some(e.c / e.d);
+    let (mut found, mut skip) = (HashMap::new(), HashSet::new());
+    for (k, (o, _)) in m.ops.iter().enumerate() {
+        if o.kind != "Transpose" || parse_list(&o.fixed) != [0, 1, 4, 2, 5, 3] {
+            continue;
+        }
+        let tin = cid(o.ins[0]);
+        let tout = cid(o.outs[0]);
+        let s6 = &m.shapes[tin];
+        if s6.len() != 6 || uses.get(&tin) != Some(&1) || uses.get(&tout) != Some(&1) {
+            continue;
+        }
+        let (Some(1), Some(c), Some(r), Some(r2)) = (cst(&s6[0]), cst(&s6[1]), cst(&s6[2]), cst(&s6[3])) else { continue };
+        if r != r2 {
+            continue;
+        }
+        // the consumer: Reshape to [1, c, rH, rW]
+        let Some(last) = m.ops.iter().position(|(p, _)| p.ins.first().map(|&t| cid(t)) == Some(tout)) else { continue };
+        if m.ops[last].0.kind != "Reshape" || m.shapes[cid(m.ops[last].0.outs[0])].len() != 4 {
+            continue;
+        }
+        // back through single-use Reshapes to a [1, c·r·r, H, W] tensor
+        let mut chain = vec![k];
+        let mut src = tin;
+        let mut ok = false;
+        while let Some(&pk) = producer.get(&src) {
+            if m.ops[pk].0.kind != "Reshape" {
+                break;
+            }
+            chain.push(pk);
+            src = cid(m.ops[pk].0.ins[0]);
+            let s = &m.shapes[src];
+            if s.len() == 4 && cst(&s[1]) == Some(c * r * r) && s[2] == s6[4] && s[3] == s6[5] {
+                ok = true;
+                break;
+            }
+            if uses.get(&src) != Some(&1) {
+                break;
+            }
+        }
+        if ok {
+            skip.extend(chain);
+            found.insert(last, (src, r));
+        }
+    }
+    (found, skip)
+}
+
+/// `out = k · in` for a rational `k` on all sizes (checked on a few).
+fn ratio(out: &E, inp: &E) -> Option<f64> {
+    let mut k = None;
+    for (h, w) in [(16, 16), (37, 51), (64, 48), (128, 96), (200, 333)] {
+        let (a, b) = (out.at(h, w)? as f64, inp.at(h, w)? as f64);
+        if b == 0.0 {
+            return None;
+        }
+        let r = a / b;
+        match k {
+            None => k = Some(r),
+            Some(x) if (x - r).abs() > 1e-9 => return None,
+            _ => {}
+        }
+    }
+    k
+}
+
 fn emit(m: &Merged, em: &mut Em, input: &str) -> Result<String> {
     em.names.insert(0, input.to_string());
     for (k, v) in &m.values {
         em.consts.insert(*k, HostT::from_data(v)?);
     }
-    for (o, ints) in &m.ops {
+    em.param_names = m.names.clone();
+    let (shuffles, shuffle_skip) = pixel_shuffles(m);
+    for (op_index, (o, ints)) in m.ops.iter().enumerate() {
+        if shuffle_skip.contains(&op_index) {
+            continue;
+        }
+        if let Some(&(src, r)) = shuffles.get(&op_index) {
+            let x = em.x(src);
+            let name = format!("/t{}", cid(o.outs[0]));
+            em.node("DepthToSpace", &[&x], &[&name], vec![attr_i("blocksize", r), attr_s("mode", "CRD")]);
+            em.names.insert(cid(o.outs[0]), name);
+            continue;
+        }
         let ins: Vec<usize> = o.ins.iter().map(|&t| cid(t)).collect();
         let outs: Vec<usize> = o.outs.iter().map(|&t| cid(t)).collect();
         if o.kind == "Init" {
@@ -1045,6 +1242,16 @@ fn emit(m: &Merged, em: &mut Em, input: &str) -> Result<String> {
             let shape: Vec<usize> = oshape.iter().map(|e| (e.c / e.d) as usize).collect();
             if let Some(r) = fold(o, &refs, &shape, odt) {
                 em.consts.insert(out, r);
+                // a reshaped or transposed (Linear) parameter is still the parameter
+                if let Some(k) = em.param_names.get(&ins[0]).cloned() {
+                    let t = em.transposed.contains(&ins[0]);
+                    if o.kind == "Reshape" && !t {
+                        em.param_names.insert(out, k);
+                    } else if o.kind == "Transpose" && !t && shape.len() == 2 && em.param_shapes.get(&k).is_some_and(|s| s.len() == 2) {
+                        em.param_names.insert(out, k);
+                        em.transposed.insert(out);
+                    }
+                }
                 continue;
             }
         }
@@ -1054,6 +1261,56 @@ fn emit(m: &Merged, em: &mut Em, input: &str) -> Result<String> {
         let name = format!("/t{out}");
         let fl = |k: usize| o.floats.get(k).copied().unwrap_or(0.0);
         let simple = |em: &mut Em, op: &str, attrs: Vec<Msg>| em.node(op, &xr, &[&name], attrs);
+        // x ± c, x · c, x / c with a per-channel constant c on a 4D tensor: BatchNormalization
+        // (NCNN can't take constant tensors as operands; torch exports keep BatchNorm too)
+        if matches!(o.kind.as_str(), "Add" | "Sub" | "Mul" | "Div") && ins.len() == 2 && idt.is_float() {
+            let rank = m.shapes[ins[0]].len().max(m.shapes[ins[1]].len());
+            let ch = |t: usize| -> Option<i64> {
+                let sh = &m.shapes[t];
+                if sh.len() != 4 || !sh.iter().all(|e| e.is_const()) {
+                    return None;
+                }
+                let v: Vec<i64> = sh.iter().map(|e| e.c / e.d).collect();
+                (v[0] == 1 && v[2] == 1 && v[3] == 1).then_some(v[1])
+            };
+            let (xi, ci, const_left) = if em.consts.contains_key(&ins[1]) && !em.consts.contains_key(&ins[0]) {
+                (ins[0], ins[1], false)
+            } else if em.consts.contains_key(&ins[0]) && !em.consts.contains_key(&ins[1]) {
+                (ins[1], ins[0], true)
+            } else {
+                (0, 0, true)
+            };
+            let xs4 = &m.shapes[xi];
+            if rank == 4
+                && xi != ci
+                && xs4.len() == 4
+                && *oshape == *xs4
+                && let Some(c) = ch(ci)
+                && c > 1
+                && xs4[1].is_const()
+                && xs4[1].c / xs4[1].d == c
+                && !(const_left && matches!(o.kind.as_str(), "Div"))
+            {
+                let cv = em.consts[&ci].v.clone();
+                let n = cv.len();
+                let (scale, bias): (Vec<f64>, Vec<f64>) = match (o.kind.as_str(), const_left) {
+                    ("Add", _) => (vec![1.0; n], cv),
+                    ("Sub", false) => (vec![1.0; n], cv.iter().map(|v| -v).collect()),
+                    ("Sub", true) => (vec![-1.0; n], cv),
+                    ("Mul", _) => (cv, vec![0.0; n]),
+                    _ => (cv.iter().map(|v| 1.0 / v).collect(), vec![0.0; n]),
+                };
+                let x = em.x(xi);
+                let sc = em.init(&[c], idt, &scale);
+                let bi = em.init(&[c], idt, &bias);
+                let mean = em.init(&[c], idt, &vec![0.0; n]);
+                let var = em.init(&[c], idt, &vec![1.0; n]);
+                let name = format!("/t{out}");
+                em.node("BatchNormalization", &[&x, &sc, &bi, &mean, &var], &[&name], vec![attr_f("epsilon", 0.0)]);
+                em.names.insert(out, name);
+                continue;
+            }
+        }
         match o.kind.as_str() {
             "Add" | "Sub" | "Mul" | "Div" | "Pow" | "Greater" | "GreaterOrEqual" | "Less" | "LessOrEqual" | "Equal" | "MatMul" | "And" | "Or" | "Xor" | "Abs" | "Neg" | "Sign" | "Exp" | "Log"
             | "Erf" | "Sqrt" | "Cos" | "Sin" | "Tan" | "Tanh" | "Cosh" | "Sinh" | "Acos" | "Asin" | "Atan" | "Round" | "Floor" | "Ceil" | "Reciprocal" | "IsNaN" | "Not" | "Relu" | "Sigmoid"
@@ -1127,7 +1384,11 @@ fn emit(m: &Merged, em: &mut Em, input: &str) -> Result<String> {
                     let mut dims = vec![an];
                     dims.extend(std::iter::repeat_n(1, rank - 2));
                     if let Some(c) = em.consts.get(&ins[1]).cloned() {
-                        em.init(&dims, c.dtype, &c.v)
+                        let n = em.init(&dims, c.dtype, &c.v);
+                        if let Some(k) = em.param_names.get(&ins[1]).cloned() {
+                            em.aliases.push((n.clone(), k));
+                        }
+                        n
                     } else {
                         let s = em.ints(&dims);
                         em.op1("Reshape", &[xr[1], &s], vec![])
@@ -1143,7 +1404,33 @@ fn emit(m: &Merged, em: &mut Em, input: &str) -> Result<String> {
                 em.node("Softmax", &[&n], &[&name], vec![attr_i("axis", o.fixed.parse()?)]);
             }
             "Reshape" | "Expand" => {
-                let s = em.ev(oshape, false);
+                // constants where possible: Reshape 0 = keep the input's dim, -1 = infer one dim;
+                // Expand 1 = keep (aligned from the right)
+                let ishape = &m.shapes[ins[0]];
+                let reshape = o.kind == "Reshape";
+                let off = oshape.len() as isize - ishape.len() as isize;
+                let mut dims: Vec<Option<i64>> = oshape
+                    .iter()
+                    .enumerate()
+                    .map(|(d, e)| {
+                        if e.is_const() {
+                            return Some(e.c / e.d);
+                        }
+                        let id = d as isize - if reshape { 0 } else { off };
+                        if id >= 0 && (id as usize) < ishape.len() && ishape[id as usize] == *e {
+                            return Some(if reshape { 0 } else { 1 });
+                        }
+                        None
+                    })
+                    .collect();
+                if reshape && dims.iter().filter(|d| d.is_none()).count() == 1 {
+                    for d in dims.iter_mut() {
+                        if d.is_none() {
+                            *d = Some(-1);
+                        }
+                    }
+                }
+                let s = if dims.iter().all(|d| d.is_some()) { em.ints(&dims.iter().map(|d| d.unwrap()).collect::<Vec<_>>()) } else { em.ev(oshape, false) };
                 em.node(&o.kind, &[xr[0], &s], &[&name], vec![]);
             }
             "Transpose" => simple(em, "Transpose", vec![attr_is("perm", &parse_list(&o.fixed))]),
@@ -1158,13 +1445,30 @@ fn emit(m: &Merged, em: &mut Em, input: &str) -> Result<String> {
             }
             "Slice" => {
                 let n = ints.len() / 2;
+                let ishape = &m.shapes[ins[0]];
                 let starts: Vec<E> = (0..n).map(|d| ints[2 * d]).collect();
-                let ends: Vec<E> = (0..n).map(|d| ints[2 * d + 1]).collect();
+                // an end at the input's size: "to the end" (a constant)
+                let ends: Vec<E> = (0..n).map(|d| if ints[2 * d + 1] == ishape[d] { E::k(i64::MAX) } else { ints[2 * d + 1] }).collect();
                 let st = em.ev(&starts, false);
                 let en = em.ev(&ends, false);
-                let ax = em.ints(&(0..n as i64).collect::<Vec<_>>());
-                let sp = em.ints(&parse_list(&o.fixed));
-                em.node("Slice", &[xr[0], &st, &en, &ax, &sp], &[&name], vec![]);
+                // only the axes that are cut; no steps input when they are all 1 (onnx2ncnn)
+                let steps = parse_list(&o.fixed);
+                let keep: Vec<usize> = (0..n).filter(|&d| starts[d] != E::k(0) || ends[d] != E::k(i64::MAX) || steps[d] != 1).collect();
+                if keep.is_empty() {
+                    // cuts nothing (dropped with the other Identity nodes)
+                    em.node("Identity", &[xr[0]], &[&name], vec![]);
+                    em.names.insert(out, name);
+                    continue;
+                }
+                let st = if keep.len() == n { st } else { em.ev(&keep.iter().map(|&d| starts[d]).collect::<Vec<_>>(), false) };
+                let en = if keep.len() == n { en } else { em.ev(&keep.iter().map(|&d| ends[d]).collect::<Vec<_>>(), false) };
+                let ax = em.ints(&keep.iter().map(|&d| d as i64).collect::<Vec<_>>());
+                if keep.iter().all(|&d| steps[d] == 1) {
+                    em.node("Slice", &[xr[0], &st, &en, &ax], &[&name], vec![]);
+                } else {
+                    let sp = em.ints(&keep.iter().map(|&d| steps[d]).collect::<Vec<_>>());
+                    em.node("Slice", &[xr[0], &st, &en, &ax, &sp], &[&name], vec![]);
+                }
             }
             "Gather" | "GatherElements" => simple(em, &o.kind, vec![attr_i("axis", o.fixed.parse()?)]),
             "MaskFill" => {
@@ -1176,8 +1480,14 @@ fn emit(m: &Merged, em: &mut Em, input: &str) -> Result<String> {
                 let rank = oshape.len();
                 let mut reps = vec![1i64; rank];
                 reps[p[0] as usize] = p[1];
-                let r = em.ints(&reps);
-                em.node("Tile", &[xr[0], &r], &[&name], vec![]);
+                if p[1] <= 64 {
+                    // NCNN has no Tile
+                    let copies = vec![xr[0]; p[1] as usize];
+                    em.node("Concat", &copies, &[&name], vec![attr_i("axis", p[0])]);
+                } else {
+                    let r = em.ints(&reps);
+                    em.node("Tile", &[xr[0], &r], &[&name], vec![]);
+                }
             }
             "Concat" => simple(em, "Concat", vec![attr_i("axis", o.fixed.parse()?)]),
             "Cast" => simple(em, "Cast", vec![attr_i("to", onnx_type(odt))]),
@@ -1249,6 +1559,9 @@ fn emit(m: &Merged, em: &mut Em, input: &str) -> Result<String> {
             "Conv" | "ConvTranspose" => {
                 let p: Vec<&str> = o.fixed.split(';').collect();
                 let mut attrs = vec![attr_is("strides", &parse_list(p[0])), attr_is("pads", &parse_list(p[1])), attr_is("dilations", &parse_list(p[2])), attr_i("group", p[3].parse()?)];
+                // explicit kernel_shape (optional in ONNX, but onnx2ncnn reads it)
+                let ks: Vec<i64> = m.shapes[ins[1]][2..].iter().map(|e| e.c / e.d).collect();
+                attrs.push(attr_is("kernel_shape", &ks));
                 if o.kind == "ConvTranspose" {
                     attrs.push(attr_is("output_padding", &parse_list(p[4])));
                 }
@@ -1284,10 +1597,22 @@ fn emit(m: &Merged, em: &mut Em, input: &str) -> Result<String> {
                     "Bicubic" => ("cubic", if align { "align_corners" } else { "pytorch_half_pixel" }, vec![attr_f("cubic_coeff_a", -0.75)]),
                     other => bail!("interpolation mode {other} is not supported"),
                 };
-                let s = em.ev(oshape, false);
                 let mut attrs = vec![attr_s("mode", mode), attr_s("coordinate_transformation_mode", ctm)];
                 attrs.extend(extra);
-                em.node("Resize", &[xr[0], "", "", &s], &[&name], attrs);
+                let ishape = &m.shapes[ins[0]];
+                // a fixed scale factor where possible (sizes need Shape ops)
+                let scales = (!align || mode == "nearest").then(|| (ratio(&oshape[2], &ishape[2]), ratio(&oshape[3], &ishape[3]))).and_then(|(a, b)| Some((a?, b?)));
+                match scales {
+                    Some((sh, sw)) => {
+                        let sc = em.init(&[4], DType::F32, &[1.0, 1.0, sh, sw]);
+                        let roi = em.init(&[0], DType::F32, &[]);
+                        em.node("Resize", &[xr[0], &roi, &sc], &[&name], attrs);
+                    }
+                    _ => {
+                        let s = em.ev(oshape, false);
+                        em.node("Resize", &[xr[0], "", "", &s], &[&name], attrs);
+                    }
+                }
             }
             "BatchNormalization" => simple(em, "BatchNormalization", vec![attr_f("epsilon", fl(0) as f32)]),
             "Linear" => {
@@ -1328,6 +1653,31 @@ fn emit(m: &Merged, em: &mut Em, input: &str) -> Result<String> {
     Ok(em.x(m.output))
 }
 
+/// Removes `Identity` nodes (NCNN has none): the producer writes the Identity's output directly.
+fn drop_identities(nodes: &mut Vec<Msg>, inits: &[Msg]) {
+    let strs = |m: &Msg, f: u32| -> Vec<String> { m.fields.iter().filter(|(k, _)| *k == f).filter_map(|(_, v)| if let Field::Bytes(b) = v { Some(String::from_utf8_lossy(b).into_owned()) } else { None }).collect() };
+    let init_names: HashSet<String> = inits.iter().flat_map(|t| strs(t, 8)).collect();
+    loop {
+        let pos = nodes.iter().position(|n| {
+            let op = strs(n, 4);
+            op.first().map(|s| s.as_str()) == Some("Identity") && strs(n, 1).first().is_some_and(|x| !init_names.contains(x) && nodes.iter().any(|p| strs(p, 2).contains(x)))
+        });
+        let Some(i) = pos else { break };
+        let (from, to) = (strs(&nodes[i], 1)[0].clone(), strs(&nodes[i], 2)[0].clone());
+        nodes.remove(i);
+        for n in nodes.iter_mut() {
+            for (k, v) in n.fields.iter_mut() {
+                if (*k == 1 || *k == 2)
+                    && let Field::Bytes(b) = v
+                    && *b == from.as_bytes()
+                {
+                    *b = to.as_bytes().to_vec();
+                }
+            }
+        }
+    }
+}
+
 fn value_info(name: &str, dtype: DType, dims: &[Result<i64, &str>]) -> Msg {
     let mut shape = Msg::default();
     for d in dims {
@@ -1353,6 +1703,9 @@ fn lcm(a: usize, b: usize) -> usize {
     a / gcd(a as i64, b as i64) as usize * b
 }
 
+/// ONNX metadata key for parameters stored under another name or shape.
+pub const STATE_DICT_META: &str = "chainner_state_dict";
+
 pub struct ExportOptions<'a> {
     pub fp16: bool,
     pub opset: i64,
@@ -1361,9 +1714,9 @@ pub struct ExportOptions<'a> {
 }
 
 /// Export `model` to ONNX bytes.
-pub fn to_onnx(model: &ModelDescriptor, opts: &ExportOptions) -> Result<Vec<u8>> {
+pub fn to_onnx(model: &dyn Source, opts: &ExportOptions) -> Result<Vec<u8>> {
     let dtype = if opts.fp16 { DType::F16 } else { DType::F32 };
-    let req = model.size_req;
+    let req = model.size_req();
     let m0 = req.multiple_of.max(1);
     let square = req.square;
     let trace_all = |sizes: &[(i64, i64)]| -> Result<Vec<Lowered>> { sizes.iter().map(|&(h, w)| trace(model, h as usize, w as usize, dtype).and_then(|g| lower_trace(&g))).collect() };
@@ -1401,7 +1754,7 @@ pub fn to_onnx(model: &ModelDescriptor, opts: &ExportOptions) -> Result<Vec<u8>>
         && found.is_none()
         && (e.to_string().contains("unsupported operation") || e.to_string().contains("graph capture failed"))
     {
-        bail!("{} cannot be converted: {e}", model.arch_name);
+        bail!("{} cannot be converted: {e}", model.label());
     }
     let fixed_size = found.is_none();
     let (u, merged) = match found {
@@ -1413,10 +1766,11 @@ pub fn to_onnx(model: &ModelDescriptor, opts: &ExportOptions) -> Result<Vec<u8>>
             (s, merge(&ls, &[(s as i64, s as i64)], true)?)
         }
     };
-    let needs_wrap = !fixed_size && u > m0;
+    // pad to Q like spandrel pads to the size requirement (and archs pad internally)
+    let needs_wrap = !fixed_size && u > 1;
     // the wrapper pads like the arch's own internal padding (seen on a size that is not a multiple of Q)
     let (mut pad_mode, mut pad_value) = ("reflect".to_string(), 0.0);
-    if needs_wrap {
+    if needs_wrap && u > m0 {
         let probe = u * req.minimum.max(64).div_ceil(u) + m0;
         if let Ok(l) = trace(model, probe, probe, dtype).and_then(|g| lower_trace(&g))
             && let Some(o) = l.ops.iter().find(|o| o.kind == "Pad" && cid(o.ins[0]) == 0)
@@ -1435,24 +1789,21 @@ pub fn to_onnx(model: &ModelDescriptor, opts: &ExportOptions) -> Result<Vec<u8>>
         ecache: HashMap::new(),
         hw: (String::new(), String::new()),
         hw_orig: (String::new(), String::new()),
+        core_name: opts.input_name.to_string(),
+        orig_name: opts.input_name.to_string(),
         opset: opts.opset,
+        param_names: HashMap::new(),
+        param_shapes: model.param_shapes(),
+        used_names: HashSet::new(),
+        aliases: vec![],
+        transposed: HashSet::new(),
     };
     let input = opts.input_name.to_string();
-    let hw_of = |em: &mut Em, x: &str| -> (String, String) {
-        let sh = em.op1("Shape", &[x], vec![]);
-        let i2 = em.ints(&[2]);
-        let i3 = em.ints(&[3]);
-        (em.op1("Gather", &[&sh, &i2], vec![attr_i("axis", 0)]), em.op1("Gather", &[&sh, &i3], vec![attr_i("axis", 0)]))
-    };
     let mut core_in = input.clone();
-    if !fixed_size {
-        em.hw_orig = hw_of(&mut em, &input);
-        em.hw = em.hw_orig.clone();
-    }
     if needs_wrap {
         // pad to a multiple of Q like the arch does internally (reflect unless the trace shows otherwise)
         let q = em.ints(&[u as i64]);
-        let (h, w) = em.hw_orig.clone();
+        let (h, w) = em.hw_pair(true);
         let mut pads = vec![];
         for v in [&h, &w] {
             let r = em.op1("Mod", &[v, &q], vec![]);
@@ -1468,9 +1819,17 @@ pub fn to_onnx(model: &ModelDescriptor, opts: &ExportOptions) -> Result<Vec<u8>>
         } else {
             em.op1("Pad", &[&input, &p], vec![attr_s("mode", &pad_mode)])
         };
-        em.hw = hw_of(&mut em, &core_in);
+        em.core_name = core_in.clone();
     }
     let core_out = emit(&merged, &mut em, &core_in)?;
+    // spandrel's ImageModelDescriptor clamps the output to [0, 1]
+    let core_out = if !model.clamp() {
+        core_out
+    } else {
+        let lo = em.scalar(0.0, dtype);
+        let hi = em.scalar(1.0, dtype);
+        em.op1("Clip", &[&core_out, &lo, &hi], vec![])
+    };
     let out_dims = merged.shapes[merged.output].clone();
     if needs_wrap {
         // crop the output back to scale * original size
@@ -1482,9 +1841,9 @@ pub fn to_onnx(model: &ModelDescriptor, opts: &ExportOptions) -> Result<Vec<u8>>
         em.node("Identity", &[&core_out], &[opts.output_name], vec![]);
     }
     let in_shape: Vec<Result<i64, &str>> = if fixed_size {
-        vec![Ok(1), Ok(model.in_nc as i64), Ok(u as i64), Ok(u as i64)]
+        vec![Ok(1), Ok(model.in_nc() as i64), Ok(u as i64), Ok(u as i64)]
     } else {
-        vec![Err("batch_size"), Ok(model.in_nc as i64), Err("height"), Err("width")]
+        vec![Err("batch_size"), Ok(model.in_nc() as i64), Err("height"), Err("width")]
     };
     let oc = out_dims[1].c / out_dims[1].d;
     let out_shape: Vec<Result<i64, &str>> = if fixed_size {
@@ -1492,14 +1851,57 @@ pub fn to_onnx(model: &ModelDescriptor, opts: &ExportOptions) -> Result<Vec<u8>>
     } else {
         vec![Err("batch_size"), Ok(oc), Err("height"), Err("width")]
     };
+    drop_identities(&mut em.nodes, &em.inits);
+    // only initializers some node uses
+    let used: HashSet<Vec<u8>> = em
+        .nodes
+        .iter()
+        .flat_map(|n| n.fields.iter().filter(|(k, _)| *k == 1).filter_map(|(_, v)| if let Field::Bytes(b) = v { Some(b.clone()) } else { None }))
+        .collect();
     let mut g = Msg::default();
     for n in std::mem::take(&mut em.nodes) {
         g.push_bytes(1, n.encode());
     }
     g.push_bytes(2, b"main_graph".to_vec());
+    let mut kept: HashSet<String> = HashSet::new();
     for t in std::mem::take(&mut em.inits) {
+        let name = t.fields.iter().find(|(k, _)| *k == 8).and_then(|(_, v)| if let Field::Bytes(b) = v { Some(b.clone()) } else { None }).unwrap_or_default();
+        if !used.contains(&name) {
+            continue;
+        }
+        kept.insert(String::from_utf8_lossy(&name).into_owned());
         g.push_bytes(5, t.encode());
     }
+    let mut alias = serde_json::Map::new();
+    let mut have: HashSet<String> = kept.clone();
+    for (n, k) in &em.aliases {
+        let (k, t) = match k.split_once('\u{1}') {
+            Some((k, _)) => (k, true),
+            None => (k.as_str(), false),
+        };
+        if !kept.contains(n) || have.contains(k) {
+            continue;
+        }
+        have.insert(k.to_string());
+        let mut v = vec![serde_json::json!(k), serde_json::json!(em.param_shapes.get(k).cloned().unwrap_or_default())];
+        if t {
+            v.push(serde_json::json!("T"));
+        }
+        alias.insert(n.clone(), serde_json::Value::Array(v));
+    }
+    // the rest of the state dict (buffers, weights the forward pass rebuilds), unused by
+    // the graph, so Convert To PyTorch can recover the model
+    for k in model.param_keys() {
+        if have.contains(&k) {
+            continue;
+        }
+        if let Some((dims, v)) = model.param_data(&k) {
+            let dims: Vec<i64> = dims.iter().map(|&d| d as i64).collect();
+            let v: Vec<f64> = v.iter().map(|&x| x as f64).collect();
+            g.push_bytes(5, tensor_proto(&k, &dims, DType::F32, &v).encode());
+        }
+    }
+
     g.push_bytes(11, value_info(&input, dtype, &in_shape).encode());
     g.push_bytes(12, value_info(opts.output_name, dtype, &out_shape).encode());
     let mut opset = Msg::default();
@@ -1511,6 +1913,14 @@ pub fn to_onnx(model: &ModelDescriptor, opts: &ExportOptions) -> Result<Vec<u8>>
     mp.push_bytes(3, env!("CARGO_PKG_VERSION").as_bytes().to_vec());
     mp.push_bytes(7, g.encode());
     mp.push_bytes(8, opset.encode());
+    // parameters stored under another name/shape, for Convert To PyTorch:
+    // {"initializer": ["state-dict key", [state-dict shape]]}
+    if !alias.is_empty() {
+        let mut e = Msg::default();
+        e.push_bytes(1, STATE_DICT_META.as_bytes().to_vec());
+        e.push_bytes(2, serde_json::Value::Object(alias).to_string().into_bytes());
+        mp.push_bytes(14, e.encode());
+    }
     let bytes = mp.encode();
     ensure!(bytes.len() < i32::MAX as usize, "the converted model would be larger than 2 GB, which ONNX does not support");
     Ok(bytes)

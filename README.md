@@ -144,6 +144,9 @@ Linux). chaiNNer's own settings are never read or changed.
   support for every vendor (Burn on wgpu).
 - PyTorch → ONNX conversion keeps dynamic image sizes for most architectures; Swin-type models are exported for a
   fixed 64×64 input.
+- Conversions also run backwards: **Convert To PyTorch** (ONNX) recovers the PyTorch model from an ONNX file exported
+  from PyTorch (by chaiNNer or `torch.onnx`), and **Convert To ONNX** (NCNN) turns an NCNN model into ONNX. NCNN →
+  PyTorch is not possible, because NCNN files don't keep the weights' names.
 - Batches can run in parallel.
 - Unknown nodes in a chain are kept instead of removed.
 - Not ported yet: the TensorRT nodes (Nvidia only).

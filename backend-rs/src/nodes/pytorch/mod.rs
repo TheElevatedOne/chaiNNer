@@ -333,17 +333,22 @@ fn convert_to_onnx(ctx: &Ctx, a: Args) -> Result<Vec<Value>> {
     let model = crate::nodes::onnx::load_bytes(bytes)?;
     ensure!(model.sub_type == "Generic");
     if verify {
-        verify_models(m, &model, &ex, fp16)?;
+        verify_models(m, &model, &ex, fp16, false)?;
     }
     out([Value::Opaque(Arc::new(model)), Value::Str(if fp16 { "fp16" } else { "fp32" }.into()), Value::Str(format!("opset{opset}"))])
 }
 
 /// `verify_models`: a 16px (+padding) random input through both, `assert_allclose(rtol=0.01, atol=0.001)`.
-fn verify_models(m: &ModelDescriptor, onnx: &crate::nodes::onnx::OnnxModel, ex: &Exec, fp16: bool) -> Result<()> {
+pub fn verify_models(m: &ModelDescriptor, onnx: &crate::nodes::onnx::OnnxModel, ex: &Exec, fp16: bool, clamp_onnx: bool) -> Result<()> {
     let (pw, ph) = m.size_req.padding(16, 16);
     let size = 16 + pw.max(ph);
+    // an ONNX model exported for one input size is checked at that size
+    let (w, h) = match (onnx.info.fixed_input_width, onnx.info.fixed_input_height) {
+        (Some(w), Some(h)) => (w, h),
+        _ => (size, size),
+    };
     let mut seed = 0x2545_f491_4f6c_dd1du64;
-    let data: Vec<f32> = (0..size * size * m.in_nc)
+    let data: Vec<f32> = (0..w * h * m.in_nc)
         .map(|_| {
             seed ^= seed << 13;
             seed ^= seed >> 7;
@@ -351,7 +356,7 @@ fn verify_models(m: &ModelDescriptor, onnx: &crate::nodes::onnx::OnnxModel, ex: 
             (seed >> 40) as f32 / (1u64 << 24) as f32
         })
         .collect();
-    let img = Image::from_data(size, size, m.in_nc, data)?;
+    let img = Image::from_data(w, h, m.in_nc, data)?;
     let dtype = if fp16 { burn::tensor::DType::F16 } else { burn::tensor::DType::F32 };
     let p = m.params(&ex.device, dtype);
     let x = crate::ai::upscale::to_tensor(&img, &ex.device, dtype);
@@ -360,7 +365,12 @@ fn verify_models(m: &ModelDescriptor, onnx: &crate::nodes::onnx::OnnxModel, ex: 
     let session = onnx.session(&dev)?;
     let (t, shape) = crate::nodes::onnx::image_to_input(&img, false, &dev)?;
     let (y, ys) = session.run(t, shape, &|| Ok(()))?;
-    let onnx_out = crate::nodes::onnx::output_to_image(y, &ys, false)?;
+    let mut onnx_out = crate::nodes::onnx::output_to_image(y, &ys, false)?;
+    if clamp_onnx {
+        for v in onnx_out.data.iter_mut() {
+            *v = v.clamp(0.0, 1.0);
+        }
+    }
     ensure!(
         torch_out.data.len() == onnx_out.data.len(),
         "\nNot equal to tolerance rtol=0.01, atol=0.001\n\n(shapes ({}, {}, {}), ({}, {}, {}) mismatch)",

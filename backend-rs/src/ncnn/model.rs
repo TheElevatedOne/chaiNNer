@@ -473,7 +473,13 @@ pub fn broadcast_data(m: &Model) -> Result<(i64, i64, i64, i64, &'static str)> {
         let nf = l.p(0).i();
         let (kw, kh) = (l.p(1).i(), l.p(11).i());
         let wds = l.p(6).i();
-        (nf, if nf > 0 && kw > 0 && kh > 0 { wds / nf / kw / kh } else { 0 })
+        let mut inc = if nf > 0 && kw > 0 && kh > 0 { wds / nf / kw / kh } else { 0 };
+        // depthwise/grouped: the weights hold in/group channels per output (Python
+        // reports in/group here, which breaks a grouped first layer)
+        if l.op.ends_with("DepthWise") {
+            inc *= l.p(7).i().max(1);
+        }
+        (nf, inc)
     };
     for (i, l) in m.layers.iter().enumerate() {
         match l.op.as_str() {

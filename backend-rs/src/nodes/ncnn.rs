@@ -26,6 +26,43 @@ pub fn register(r: &mut Registry) {
     r.regular("chainner:ncnn:interpolate_models", interpolate_models);
     r.regular("chainner:ncnn:upscale_image", upscale_image);
     r.generator("chainner:ncnn:load_models", load_models);
+    r.regular("chainner:ncnn:convert_to_onnx", convert_to_onnx);
+}
+
+/// An NCNN network as an export source: run on the capture device and exported like
+/// the PyTorch archs (dynamic image sizes where the network allows them).
+struct NcnnSource<'a> {
+    m: &'a NcnnModel,
+    output: String,
+}
+
+impl crate::ai::export::Source for NcnnSource<'_> {
+    fn label(&self) -> String {
+        "This NCNN model".into()
+    }
+    fn in_nc(&self) -> usize {
+        self.m.in_nc.max(1) as usize
+    }
+    fn size_req(&self) -> crate::ai::model::SizeReq {
+        crate::ai::model::SizeReq::default()
+    }
+    fn clamp(&self) -> bool {
+        false
+    }
+    fn run(&self, dev: &Device, _dtype: DType, x: Tensor<4>, _names: &mut std::collections::HashMap<burn_ir::TensorId, String>) -> Result<Tensor<4>> {
+        let net = Net::new(self.m.model.clone(), dev)?;
+        net.run(x, &self.output, &|| Ok(()))
+    }
+}
+
+fn convert_to_onnx(_: &Ctx, a: Args) -> Result<Vec<Value>> {
+    let m = a.opaque::<NcnnModel>(0)?;
+    let opset = a.i64(1)?;
+    let output = m.model.layers.last().and_then(|l| l.outputs.first()).cloned().ok_or_else(|| anyhow!("empty NCNN model"))?;
+    let src = NcnnSource { m, output };
+    let bytes = crate::ai::export::to_onnx(&src, &crate::ai::export::ExportOptions { fp16: false, opset, input_name: "input", output_name: "output" })?;
+    let model = crate::nodes::onnx::load_bytes(bytes)?;
+    out([Value::Opaque(Arc::new(model)), Value::Str(format!("opset{opset}"))])
 }
 
 /// `NcnnModelWrapper`.

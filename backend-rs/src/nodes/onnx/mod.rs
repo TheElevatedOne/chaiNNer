@@ -28,6 +28,7 @@ pub fn register(r: &mut Registry) {
     r.regular("chainner:onnx:optimize_model", optimize_model);
     r.regular("chainner:onnx:interpolate_models", interpolate_models);
     r.regular("chainner:onnx:convert_to_ncnn", convert_to_ncnn);
+    r.regular("chainner:onnx:convert_to_pytorch", convert_to_pytorch);
     r.generator("chainner:onnx:load_models", load_models);
 }
 
@@ -388,6 +389,18 @@ fn convert_to_ncnn(_: &Ctx, a: Args) -> Result<Vec<Value>> {
     let bytes = crate::onnx::optimize::optimize(&m.bytes).unwrap_or_else(|_| m.bytes.to_vec());
     let model = crate::nodes::ncnn::NcnnModel::new(crate::onnx::to_ncnn::convert(&bytes, fp16)?)?;
     out([Value::Opaque(Arc::new(model)), Value::Str(if fp16 { "fp16" } else { "fp32" }.to_string())])
+}
+
+/// ONNX → PyTorch: the state dict in the initializers, detected like a `.pth` file and
+/// checked against the ONNX model.
+fn convert_to_pytorch(ctx: &Ctx, a: Args) -> Result<Vec<Value>> {
+    let m = a.opaque::<OnnxModel>(0)?;
+    let sd = crate::onnx::to_pytorch::state_dict(&m.bytes)?;
+    let model = crate::ai::archs::load(sd).map_err(|e| anyhow!("The ONNX model's weights don't match a supported PyTorch architecture: {e:#}"))?;
+    let ex = crate::nodes::pytorch::exec(ctx);
+    let ex = crate::ai::upscale::Exec { fp16: false, ..ex };
+    crate::nodes::pytorch::verify_models(&model, m, &ex, false, true).map_err(|e| anyhow!("The recovered {} model doesn't give the same results as the ONNX model:{e:#}", model.arch_name))?;
+    out([Value::Opaque(Arc::new(model))])
 }
 
 fn interpolate_models(ctx: &Ctx, a: Args) -> Result<Vec<Value>> {
