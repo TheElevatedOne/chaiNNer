@@ -1,5 +1,9 @@
 # Nodes
 
+> This page describes the node API of chaiNNer's Python backend. In chaiNNer-rs, nodes are defined in
+> `backend-rs/schema/nodes.json` and implemented in Rust (see [Contributing](01--Contributing.md)); the rules
+> and concepts below still apply.
+
 ## Core concepts and idea
 
 ChaiNNer is a visual programming language and development environment. Chains (`.chn` files) are programs and chaiNNer's UI is the editor for this programming language. The backend is the compiler and executor. Nodes are the functions of this language, they take inputs and produce outputs. Nodes are implemented as Python functions with extra metadata. This metadata is used to display the node in the UI and determine their behavior. E.g. type information is used to determine which connections are valid. Nodes are structured into categories and packages. ChaiNNer uses packages to manage the dependencies of nodes (e.g. pip packages), and categories to organize nodes in the UI.

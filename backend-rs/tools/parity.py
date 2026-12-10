@@ -11,7 +11,8 @@ usage: python parity.py PY_URL RS_URL WORKDIR [CASE_FILTER]
 Both backends must run every node, or a node whose outputs nothing uses is
 skipped and nothing gets compared:
   Rust:   CHAINNER_RUN_ALL_NODES=1 chainner-backend PORT
-  Python: CHAINNER_RUN_ALL_NODES=1 PYTHONPATH=backend-rs/tools/runall python run.py PORT
+  Python (backend/src of a `main` branch checkout):
+          CHAINNER_RUN_ALL_NODES=1 PYTHONPATH=backend-rs/tools/runall python run.py PORT
 Model cases read WORKDIR/models (see make_models.py).
 A case fails when it compares nothing.
 """

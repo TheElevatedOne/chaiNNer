@@ -5,7 +5,7 @@ The Rust backend embeds these files, so the front-end sees exactly the same
 nodes, inputs, outputs and Navi types. Libraries that aren't installed (torch,
 onnx, ncnn, ...) are replaced by stubs; only the schemas are read, nothing runs.
 
-usage: python dump_schema.py <backend/src> <out dir>
+usage: python dump_schema.py <backend/src of a `main` branch checkout> <out dir>
 """
 
 from __future__ import annotations

@@ -5,8 +5,9 @@
 <p align="center"><img src="app/data/io.github.TheElevatedOne.chaiNNer_rs.png" alt="chaiNNer icon" width="128"></p>
 
 A node-based image processing and AI upscaling app for Linux, Windows and macOS. It is a fork of
-[chaiNNer][upstream] that replaces the Electron/TypeScript front-end with a native Rust one and keeps chaiNNer's
-Python backend. The backend has been reworked so AMD and Intel GPUs work as well as Nvidia ones.
+[chaiNNer][upstream] that replaces both the Electron/TypeScript front-end and the Python backend with native Rust.
+The backend (`chainner-backend`) serves the same HTTP API as chaiNNer's, runs AI models on [Burn][burn] (wgpu:
+Vulkan, Metal, DirectX 12), and treats AMD and Intel GPUs the same as Nvidia ones.
 
 ![Node editor with a Create Noise → Box Blur → View Image chain after a run, showing the preview](docs/screenshots/editor.png)
 
@@ -21,13 +22,14 @@ Python backend. The backend has been reworked so AMD and Intel GPUs work as well
 - **Missing nodes stay in the chain**: a node whose package isn't installed (for example PyTorch) is kept with
   its settings and connections. It is marked with a warning and a **Manage Dependencies** button, and becomes
   a normal node once the package is installed.
-- **AMD, Intel and Nvidia GPUs**: the backend detects GPUs of all three vendors and installs the matching
-  PyTorch build: ROCm 6.3 for AMD on Linux, XPU for Intel Arc, CUDA 12.6/12.8 for Nvidia, CPU otherwise.
-  ONNX Runtime prefers CUDA, then ROCm, MIGraphX, DirectML, then the CPU.
+- **AMD, Intel and Nvidia GPUs, no Python**: PyTorch (`.pth`/`.safetensors`), ONNX and NCNN models run on
+  any GPU with Vulkan, Metal or DirectX 12 through Burn and wgpu, or on the CPU. Nothing has to be downloaded
+  or installed on the first start.
 - **Parallel batches**: Load Images, Load Video and the other batch nodes can process several items at the
   same time, with one model copy per worker (see [Parallel batch processing](#parallel-batch-processing)).
-- **The same backend and nodes**: all of chaiNNer's nodes (image, PyTorch, NCNN, ONNX, TensorRT, external
-  Stable Diffusion), the dependency manager and the integrated Python work as in chaiNNer.
+- **The same nodes**: chaiNNer's image, PyTorch, NCNN, ONNX and external Stable Diffusion nodes, checked
+  against the Python backend output by output (`backend-rs/tools/parity*.py`). The TensorRT package is not
+  ported yet.
 - **Small and quick to start**: one ~40 MB executable instead of an Electron runtime.
 
 ![An old chain that uses PyTorch nodes, opened without PyTorch installed: the nodes are kept with a warning](docs/screenshots/missing-nodes.png)
@@ -35,15 +37,8 @@ Python backend. The backend has been reworked so AMD and Intel GPUs work as well
 ## Requirements
 
 - A GPU with Vulkan, Metal, DirectX 12 or OpenGL 3.3 for the interface.
-- Python 3.11 for the backend. chaiNNer-rs downloads its own copy (python-build-standalone 3.11.5) on the
-  first start unless you choose a system Python under **Settings → Python**.
-- For AI nodes on a GPU:
-  - **AMD**: Linux with the `amdgpu` driver and `/dev/kfd` (ROCm). No system ROCm install is needed, because the
-    PyTorch wheels bring their own. RX 6000/7000 cards that ROCm doesn't list officially get
-    `HSA_OVERRIDE_GFX_VERSION` set automatically. On Windows, use the NCNN nodes (Vulkan) or ONNX with
-    DirectML.
-  - **Nvidia**: a driver for CUDA 12.6 (GTX 900/1000) or 12.8 (RTX and newer).
-  - **Intel Arc**: Linux or Windows with the Intel GPU driver.
+- For AI nodes on a GPU: a Vulkan (Linux, Windows), Metal (macOS) or DirectX 12 (Windows) driver. Any vendor
+  works; without a usable GPU the nodes run on the CPU.
 
 ## Building
 
@@ -51,24 +46,30 @@ You need Rust 1.95 or newer.
 
 ```sh
 git clone https://github.com/TheElevatedOne/chaiNNer.git
-cd chaiNNer/app
-cargo build --release
-./target/release/chainner-rs
+cd chaiNNer
+cargo build --release --manifest-path backend-rs/Cargo.toml
+cargo build --release --manifest-path app/Cargo.toml
+./app/target/release/chainner-rs
 ```
 
-The app looks for the backend's `run.py` in this order:
+| Part | Binary | Use it for |
+|---|---|---|
+| `app/` | `chainner-rs` | The node editor. Starts the backend itself. |
+| `backend-rs/` | `chainner-backend` | The processing backend (HTTP API on `127.0.0.1:PORT`). Run `chainner-backend --help`. |
 
-1. the directory in `CHAINNER_BACKEND`
-2. `../share/chainner-rs/backend/src/run.py` next to the executable (system install)
-3. `backend/src/run.py` next to the executable (portable folder)
-4. `backend/src/run.py` in the source tree it was built from
+The app looks for `chainner-backend` in this order:
+
+1. `CHAINNER_BACKEND` (the binary or its directory)
+2. next to the `chainner-rs` executable (portable folder)
+3. `../lib/chainner-rs/` next to the executable (system install)
+4. `backend-rs/target/release/` (then `debug/`) in the source tree it was built from
 
 To install system-wide, copy these files:
 
 | File | Install to |
 |---|---|
 | `app/target/release/chainner-rs` | `/usr/bin/` |
-| `backend/` | `/usr/share/chainner-rs/backend/` |
+| `backend-rs/target/release/chainner-backend` | `/usr/lib/chainner-rs/` |
 | `app/data/io.github.TheElevatedOne.chaiNNer_rs.desktop` | `/usr/share/applications/` |
 | `app/data/io.github.TheElevatedOne.chaiNNer_rs.metainfo.xml` | `/usr/share/metainfo/` |
 | `app/data/io.github.TheElevatedOne.chaiNNer_rs.mime.xml` | `/usr/share/mime/packages/` |
@@ -77,7 +78,8 @@ To install system-wide, copy these files:
 | `app/completions/_chainner-rs` | `/usr/share/zsh/site-functions/` |
 | `app/completions/chainner-rs.fish` | `/usr/share/fish/vendor_completions.d/` |
 
-Run the tests with `cargo test` in `app/`.
+Run the tests with `cargo test` in `app/`. `backend-rs/tools/` has the scripts that compare the backend with
+chaiNNer's Python backend (they need a Python checkout of the `main` branch running).
 
 ## Usage
 
@@ -99,8 +101,8 @@ Options:
   --version            Print the version
   -h, --help           Show this help
 
-Environment: CHAINNER_PROFILE (like --profile), CHAINNER_BACKEND (directory of the
-backend's run.py), CHAINNER_VERBOSE=1 (all backend log lines),
+Environment: CHAINNER_PROFILE (like --profile), CHAINNER_BACKEND (the chainner-backend
+binary or its directory), CHAINNER_VERBOSE=1 (all backend log lines),
 HSA_OVERRIDE_GFX_VERSION (AMD ROCm; set automatically for RDNA 2/3 cards).
 ```
 
@@ -111,7 +113,7 @@ click on the canvas opens the node search.
 
 ### Parallel batch processing
 
-Set **Settings → Python → Batch processing → Parallel batch workers** to the number of items to process at
+Set **Settings → Processing → Batch processing → Parallel batch workers** to the number of items to process at
 the same time.
 
 | Setting | Default | What it does |
@@ -132,21 +134,19 @@ Settings are stored in `settings.json` in:
 - Windows: `%APPDATA%\chaiNNer-rs\`
 - macOS: `~/Library/Application Support/chaiNNer-rs/`
 
-The integrated Python, installed packages and the backend's logs are in the data directory
-(`~/.local/share/chaiNNer-rs/` on Linux). chaiNNer's own settings are never read or changed.
+The backend's storage (downloaded models, caches) is in the data directory (`~/.local/share/chaiNNer-rs/` on
+Linux). chaiNNer's own settings are never read or changed.
 
 ## Differences from chaiNNer
 
 - The front-end is native Rust (egui) instead of Electron, React and TypeScript.
-- AMD GPUs get ROCm PyTorch on Linux, and Intel Arc gets XPU PyTorch. chaiNNer installs CUDA or CPU builds
-  only.
-- Fake Nvidia devices reported by ZLUDA's NVML library are ignored, so they no longer cause CUDA packages to
-  be installed on AMD systems.
+- The backend is Rust instead of Python: no Python, PyTorch, ONNX Runtime or NCNN installs, and the same GPU
+  support for every vendor (Burn on wgpu).
+- PyTorch → ONNX conversion keeps dynamic image sizes for most architectures; Swin-type models are exported for a
+  fixed 64×64 input.
 - Batches can run in parallel.
 - Unknown nodes in a chain are kept instead of removed.
-- Backend fixes: the dependency installer reinstalls PyTorch when the build (CUDA/ROCm/CPU) changes, passes
-  several package indexes correctly, pins setuptools below 81 (the backend needs `pkg_resources`), and the
-  backend forwards query parameters to its worker.
+- Not ported yet: the TensorRT nodes (Nvidia only).
 
 Not done yet: release builds, AUR packages and CI for the Rust app.
 
@@ -156,3 +156,4 @@ GPL-3.0, like chaiNNer. See [LICENSE](LICENSE). Not affiliated with the chaiNNer
 
 [upstream]: https://github.com/chaiNNer-org/chaiNNer
 [egui]: https://github.com/emilk/egui
+[burn]: https://github.com/tracel-ai/burn

@@ -1,4 +1,4 @@
-//! Node implementations, by package (like `backend/src/packages`).
+//! Node implementations, by package (like `backend/src/packages` of the Python backend).
 
 pub mod external;
 pub mod ncnn;

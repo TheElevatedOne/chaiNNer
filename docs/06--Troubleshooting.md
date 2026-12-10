@@ -1,57 +1,30 @@
 # Troubleshooting
 
-## After installing PyTorch, the nodes still do not show up
+## AI nodes run on the CPU instead of the GPU
 
-- This issue is still a bit of a mystery to us, but you can try a couple of things.
+The backend uses the GPU through wgpu (Vulkan on Linux and Windows, Metal on macOS, DirectX 12 on Windows).
 
-- Ensure you have at least 3GB of free RAM before starting chaiNNer.
+- Check that **Settings → Processing → PyTorch → Use CPU Mode** is off.
+- Make sure a Vulkan driver is installed: `vulkaninfo --summary` (Linux, from `vulkan-tools`) should list your
+  GPU. On Linux, AMD uses Mesa's RADV, Intel uses Mesa's ANV, and Nvidia needs the proprietary driver.
+- With several GPUs, pick the right one under **GPU** in the package settings.
 
-- Uninstall PyTorch, restart chaiNNer, and reinstall it.
+`chainner-backend --ai-selftest` runs a tiny model on the GPU and on the CPU and prints whether both work.
 
-## PyTorch is failing to install from the dependency manager
+## The backend does not start
 
-- Make sure you have nothing blocking pip requests
+The app starts `chainner-backend` itself. If it can't find it, the start screen says where it looked. Put the
+binary next to `chainner-rs`, or set `CHAINNER_BACKEND` to the binary or its directory.
 
-### Windows
+Start the app from a terminal with `CHAINNER_VERBOSE=1` to see every line the backend prints.
 
-- Run this command in a terminal: `%appdata%/chaiNNer/python/python/python.exe -m pip install torch==1.10.2+cu113 --extra-index-url https://download.pytorch.org/whl/cu113`
+## Out of memory (VRAM) while upscaling
 
-### Linux
+Lower the tile size of the upscale node, or set a memory limit with **Memory Budget Limit (GiB)** in the PyTorch
+package settings. With parallel batch workers, every worker needs its own memory; use fewer workers or turn off
+**Separate model instances per worker**.
 
-- I'm not 100% sure what the command would be on linux, but it would essentially be the same thing except with the path to whatever the equivalent of appdata is. so `linuxappdata.../chaiNNer/python/python/python3.9 -m pip install torch==1.10.2+cu113 --extra-index-url https://download.pytorch.org/whl/cu113`
+## A node is marked as missing
 
-## Has Nvidia GPU, PyTorch using CPU
-
-- Check the dependency manager and ensure it installed the +cu113 version. If it did not, and it says CUDA supported at the top, then uninstall and reinstall PyTorch.
-
-- Check to make sure you have the `nvidia-smi` command available to you. Open a terminal (command prompt, powershell, windows terminal) and type `nvidia-smi`. If it errors, reinstall your drivers and restart your computer.
-
-- If chaiNNer or a terminal still isn't able to use `nvidia-smi`, try [adding your System32 folder to your PATH environment variable](https://www.computerhope.com/issues/ch000549.htm). Make sure to restart your computer after.
-
-## Has AMD/Intel GPU, PyTorch using CPU
-
-- PyTorch can only use Nvidia GPUs. In this case, you would want to try using NCNN as the processing framework instead. You can convert most supported PyTorch models to NCNN through chaiNNer (just be sure to also install ONNX as it is needed in the conversion process).
-
-## Checked logs and see `CUDA_INITIALIZE` errors
-
-- Ensure your drivers are up to date. Outdated drivers might not support the CUDA version that PyTorch and ONNX rely on.
-
-- Ensure your GPU isn't too old. Your GPU needs to be able to support CUDA 11.3. If it only supports CUDA 10 for example, you'll need to manually install an older PyTorch version to your system Python and set chaiNNer to use system Python. However, if you do this we cannot guarantee everything will work properly.
-
-## vkQueueSubmit error with NCNN
-
-- If you are using an auto-tiling mode, try setting a manual tile size. The lower the number the more likely it will work.
-
-- If you are on Windows, you can try using [this](https://github.com/chaiNNer-org/chaiNNer/issues/913#issuecomment-1247849063) fix suggested by one of the NCNN devs.
-
-## "ChaiNNer was unable to install its integrated Python environment" message or simply fails to start up
-
-- Ensure you have access to the internet and that you did not restrict chaiNNer from accessing the internet. ChaiNNer needs internet access in order to download its Python environment and the required dependencies.
-
-- If you do have internet access, try going to your `%appdata%/chaiNNer` (windows), `.config/chaiNNer` (linux), or `Application Support/chaiNNer` folder, and deleting the Python folder that is there. This will force chaiNNer to download Python again if the previous download was corrupt.
-
-- If this all does not work, you can force chaiNNer to use system Python. Right now this is not configurable via the UI without being able to start up first, so you need to go to your data folder mentioned above, go to `/settings`, and either find or create a `use-system-python` text file (with no extension) that just contains the word `true`. In order for this to work, you need to have Python installed to your system.
-
-## Integrated Python downloaded, but failed to start up after installing dependencies
-
-- If you are on an older macOS version, such as any version below 10.15, this is unavoidable and you currently cannot use chaiNNer. This is due to a dependency (opencv) that we simply cannot work around at this time.
+Chains made with chaiNNer can contain nodes this version doesn't have (the TensorRT nodes, for example). They
+stay in the chain with their settings and connections, but the chain can't run until they are removed.

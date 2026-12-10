@@ -1,5 +1,5 @@
 //! chaiNNer's processing backend in Rust. Speaks the same HTTP/SSE API as the
-//! Python backend (`backend/src/run.py`), so the front-end works with either.
+//! Python backend it replaces (`backend/src/run.py` on the `main` branch).
 
 mod ai;
 mod ncnn;
