@@ -388,6 +388,16 @@ CASES = [
     ("onnx_info_fixed", "chainner:onnx:model_info", {0: "model:esrgan_x4_fixed64.onnx"}, 0),
     ("onnx_esrgan_tiled", "chainner:onnx:upscale_image", {0: "img:face", 1: "model:esrgan_x4.onnx", 2: 64}, 1e-4),
     ("onnx_compact_rgba", "chainner:onnx:upscale_image", {0: "img:rgba", 1: "model:compact_x2.onnx"}, 1e-4),
+    ("onnx_info_silueta", "chainner:onnx:model_info", {0: "model:silueta.onnx"}, 0),
+    # silueta is dynamically quantized: GPU kernels round the last bit differently from ORT's CPU kernels
+    # (fused multiply-add, division), which flips some quantization levels; exact only when fusion happens
+    # to split the same way (seen once). The mask stays within ~2e-3 on average; post-processing thresholds.
+    ("onnx_rembg", "chainner:onnx:rembg", {0: "img:face", 1: "model:silueta.onnx"}, (0.25, 3e-3)),
+    ("onnx_rembg_post", "chainner:onnx:rembg", {0: "img:face", 1: "model:silueta.onnx", 2: True}, (1.0, 1e-3)),
+    # quantized model: a 1-ulp difference in the Lanczos-resized input (chainner_ext build vs ours) flips
+    # quantization levels; on this image the mask ends up ~6e-3 different on average
+    ("onnx_rembg_small", "chainner:onnx:rembg", {0: "img:face_small", 1: "model:silueta.onnx"}, (0.25, 1e-2)),
+    ("onnx_rembg_matting", "chainner:onnx:rembg", {0: "img:face", 1: "model:silueta.onnx", 3: True, 4: 200, 5: 30, 6: 3}, (0.25, 5e-3)),
     ("pt_load_esrgan_new", "chainner:pytorch:load_model", {0: "@models/esrgan_x4_new.pth"}),
     ("pt_load_unshuffle", "chainner:pytorch:load_model", {0: "@models/esrgan_x2_unshuffle.pth"}),
     ("pt_load_compact", "chainner:pytorch:load_model", {0: "@models/compact_x1_gray.pth"}),

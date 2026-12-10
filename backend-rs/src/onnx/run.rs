@@ -835,6 +835,92 @@ impl Interp<'_> {
                 let m = self.upload(&[h, w], mask)?;
                 one(Val::Gpu { shape: s, t: self.gpu(x)? * m, int: x.is_int() })
             }
+            "DynamicQuantizeLinear" => {
+                // on the CPU: GPU f32 division is not correctly rounded, and one level off changes the next layer
+                let x = inp(0)?;
+                let v = self.floats(x)?;
+                let mn = v.iter().fold(0f32, |a, &b| a.min(b));
+                let mx = v.iter().fold(0f32, |a, &b| a.max(b));
+                let scale = (mx - mn) / 255.0;
+                let (scale, zp) = if scale == 0.0 { (1.0, 0.0) } else { (scale, (0.0 - mn / scale).clamp(0.0, 255.0).round_ties_even()) };
+                let q: Vec<f32> = v.iter().map(|&f| ((f / scale).round_ties_even() + zp).clamp(0.0, 255.0)).collect();
+                let t = self.upload(x.shape(), q)?;
+                Ok(vec![Val::Gpu { shape: x.shape().to_vec(), t, int: true }, cpu_f(vec![], vec![if mx == mn { 1.0 } else { scale }]), cpu_i(vec![], vec![zp as i64])])
+            }
+            "QuantizeLinear" => {
+                let (x, sc) = (inp(0)?, inp(1)?);
+                let r = x.shape().len();
+                let zp = opt(2);
+                // int8 zero points (dtype is not tracked): treat any negative one as signed
+                let signed = zp.is_some_and(|z| self.ints(z).map(|v| v.iter().any(|&q| q < 0)).unwrap_or(false));
+                let (lo, hi) = if signed { (-128.0, 127.0) } else { (0.0, 255.0) };
+                let a = axis(n.int("axis", 1), r.max(1))?;
+                let bshape = |v: &Val| -> Vec<usize> {
+                    if numel(v.shape()) <= 1 {
+                        vec![1; r]
+                    } else {
+                        let mut s = vec![1; r];
+                        s[a] = numel(v.shape());
+                        s
+                    }
+                };
+                let st = self.gpu(sc)?.reshape(phys(&bshape(sc))?);
+                let mut y = (self.gpu(x)? / st).round();
+                if let Some(z) = zp {
+                    y = y + self.gpu(z)?.reshape(phys(&bshape(z))?);
+                }
+                one(Val::Gpu { shape: x.shape().to_vec(), t: y.clamp(lo, hi), int: true })
+            }
+            "DequantizeLinear" => {
+                let (x, sc) = (inp(0)?, inp(1)?);
+                let r = x.shape().len();
+                let a = axis(n.int("axis", 1), r.max(1))?;
+                let bshape = |v: &Val| -> Vec<usize> {
+                    if numel(v.shape()) <= 1 {
+                        vec![1; r]
+                    } else {
+                        let mut s = vec![1; r];
+                        s[a] = numel(v.shape());
+                        s
+                    }
+                };
+                let mut t = self.gpu(x)?;
+                if let Some(z) = opt(2) {
+                    t = t - self.gpu(z)?.reshape(phys(&bshape(z))?);
+                }
+                one(self.g(x.shape().to_vec(), t * self.gpu(sc)?.reshape(phys(&bshape(sc))?)))
+            }
+            "ConvInteger" | "MatMulInteger" => {
+                let (x, w) = (inp(0)?, inp(1)?);
+                let shift = |v: &Val, z: Option<&Val>, wz: bool| -> Result<Val> {
+                    let mut t = self.gpu(v)?;
+                    if let Some(z) = z {
+                        let zs = if wz && numel(z.shape()) > 1 {
+                            // per output channel zero point
+                            let mut s = vec![1; v.shape().len()];
+                            if n.op == "ConvInteger" { s[0] = numel(z.shape()) } else { *s.last_mut().unwrap() = numel(z.shape()) }
+                            s
+                        } else {
+                            vec![]
+                        };
+                        let zt = self.gpu(z)?;
+                        t = t - if zs.is_empty() { zt } else { zt.reshape(phys(&zs)?) };
+                    }
+                    Ok(self.g(v.shape().to_vec(), t))
+                };
+                let (xs, ws) = (shift(x, opt(2), false)?, shift(w, opt(3), true)?);
+                // exact integer result in f32: split x into 4-bit halves so no partial sum exceeds 2^24
+                let xt = self.gpu(&xs)?;
+                let hi = (xt.clone() / 16.0).floor();
+                let lo = xt - hi.clone() * 16.0;
+                let f = |t: Tensor<R>| -> Result<Val> {
+                    let v = self.g(xs.shape().to_vec(), t);
+                    if n.op == "ConvInteger" { self.conv(n, &v, &ws, None) } else { self.matmul(&v, &ws) }
+                };
+                let (yh, yl) = (f(hi)?, f(lo)?);
+                let shape = yh.shape().to_vec();
+                one(Val::Gpu { shape, t: self.gpu(&yh)? * 16.0 + self.gpu(&yl)?, int: true })
+            }
             "ScatterND" => {
                 let (x, iv, u) = (inp(0)?, inp(1)?, inp(2)?);
                 ensure!(n.str("reduction", "none") == "none", "ScatterND reduction is not supported");
@@ -1435,39 +1521,56 @@ impl Interp<'_> {
         let a_coef = n.float("cubic_coeff_a", -0.75);
         let exclude = n.int("exclude_outside", 0) != 0;
         let mut t = self.gpu(x)?;
+        let changed: Vec<usize> = (0..r).filter(|&a| !(out[a] == s[a] && scale[a] == 1.0)).collect();
+        if (mode == "linear" || mode == "bilinear") && r == 4 && changed == [2, 3] && numel(&out) <= 1 << 26 {
+            // ONNX Runtime's UpsampleBilinear, evaluated in the same order
+            let taps = |a: usize| -> (Vec<i64>, Vec<i64>, Vec<f32>, Vec<f32>) {
+                let (inn, on, sc) = (s[a], out[a], scale[a]);
+                let last = inn as f32 - 1.0;
+                let (mut i1, mut i2, mut d1, mut d2) = (vec![], vec![], vec![], vec![]);
+                for o in 0..on {
+                    let x = orig_coord(&ctm, o, inn, on, sc).clamp(0.0, last);
+                    let x1 = (x as i64).min(inn as i64 - 1);
+                    let x2 = (x1 + 1).min(inn as i64 - 1);
+                    let (mut a1, mut a2) = ((x - x1 as f32).abs(), (x - x2 as f32).abs());
+                    if x1 == x2 {
+                        a1 = 0.5;
+                        a2 = 0.5;
+                    }
+                    i1.push(x1);
+                    i2.push(x2);
+                    d1.push(a1);
+                    d2.push(a2);
+                }
+                (i1, i2, d1, d2)
+            };
+            let (y1, y2, dy1, dy2) = taps(2);
+            let (x1, x2, dx1, dx2) = taps(3);
+            let (oh, ow) = (out[2], out[3]);
+            let (planes, ih, iw) = (s[0] * s[1], s[2], s[3]);
+            // on the CPU: GPU compilers may contract multiply-adds, which changes the last bit
+            let xv = self.floats(&Val::Gpu { shape: s.clone(), t, int: false })?;
+            let mut yv = vec![0f32; planes * oh * ow];
+            for p in 0..planes {
+                let src = &xv[p * ih * iw..(p + 1) * ih * iw];
+                let dst = &mut yv[p * oh * ow..(p + 1) * oh * ow];
+                for oy in 0..oh {
+                    let (r1, r2) = (y1[oy] as usize * iw, y2[oy] as usize * iw);
+                    for ox in 0..ow {
+                        let (c1, c2) = (x1[ox] as usize, x2[ox] as usize);
+                        dst[oy * ow + ox] = dx2[ox] * dy2[oy] * src[r1 + c1] + dx1[ox] * dy2[oy] * src[r1 + c2] + dx2[ox] * dy1[oy] * src[r2 + c1] + dx1[ox] * dy1[oy] * src[r2 + c2];
+                    }
+                }
+            }
+            let y = self.upload(&out, yv)?;
+            return Ok(self.g(out, y));
+        }
         for a in 0..r {
             if out[a] == s[a] && scale[a] == 1.0 {
                 continue;
             }
             let (inn, on, sc) = (s[a], out[a], scale[a]);
-            let orig = |o: usize| -> f32 {
-                let o = o as f32;
-                match ctm.as_str() {
-                    "half_pixel" => (o + 0.5) / sc - 0.5,
-                    "pytorch_half_pixel" => {
-                        if on > 1 {
-                            (o + 0.5) / sc - 0.5
-                        } else {
-                            0.0
-                        }
-                    }
-                    "align_corners" => {
-                        if on == 1 {
-                            0.0
-                        } else {
-                            o * (inn as f32 - 1.0) / (on as f32 - 1.0)
-                        }
-                    }
-                    "tf_half_pixel_for_nn" => (o + 0.5) / sc,
-                    "half_pixel_symmetric" => {
-                        let adj = on as f32 / (sc * inn as f32);
-                        let center = inn as f32 / 2.0;
-                        let offset = center * (1.0 - adj);
-                        offset + (o + 0.5) / sc - 0.5
-                    }
-                    _ => o / sc,
-                }
-            };
+            let orig = |o: usize| orig_coord(&ctm, o, inn, on, sc);
             let d = pa(a, r);
             let idx_t = |v: Vec<i64>| {
                 let k = v.len();
@@ -1617,6 +1720,36 @@ impl Interp<'_> {
     }
 }
 
+/// Resize: the input coordinate of output index `o` along one axis.
+fn orig_coord(ctm: &str, o: usize, inn: usize, on: usize, sc: f32) -> f32 {
+    let o = o as f32;
+    match ctm {
+        "half_pixel" => (o + 0.5) / sc - 0.5,
+        "pytorch_half_pixel" => {
+            if on > 1 {
+                (o + 0.5) / sc - 0.5
+            } else {
+                0.0
+            }
+        }
+        "align_corners" => {
+            if on == 1 {
+                0.0
+            } else {
+                o * (inn as f32 - 1.0) / (on as f32 - 1.0)
+            }
+        }
+        "tf_half_pixel_for_nn" => (o + 0.5) / sc,
+        "half_pixel_symmetric" => {
+            let adj = on as f32 / (sc * inn as f32);
+            let center = inn as f32 / 2.0;
+            let offset = center * (1.0 - adj);
+            offset + (o + 0.5) / sc - 0.5
+        }
+        _ => o / sc,
+    }
+}
+
 fn perm6(p: [usize; 6]) -> [usize; R] {
     let mut o: [usize; R] = std::array::from_fn(|i| i);
     for (i, &v) in p.iter().enumerate() {
@@ -1700,6 +1833,19 @@ impl Session {
                 bail!("Unsupported ONNX operator domain {} ({})", nd.domain, nd.op);
             }
             let outs = it.exec(nd, &ins, opset).with_context(|| format!("ONNX node {} ({})", nd.name, nd.op))?;
+            // debugging aid: dump every node output as raw f32 files into this directory
+            if let Ok(d) = std::env::var("CHAINNER_DEBUG_ONNX_DUMP") {
+                for (name, v) in nd.outputs.iter().zip(&outs) {
+                    if let Ok(c) = it.cpu(v) {
+                        let f: Vec<f32> = match c.data {
+                            Data::F(x) => x,
+                            Data::I(x) => x.into_iter().map(|i| i as f32).collect(),
+                        };
+                        let safe: String = name.chars().map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '_' }).collect();
+                        let _ = std::fs::write(format!("{d}/v_{i:04}_{safe}.f32"), f.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>());
+                    }
+                }
+            }
             for (name, v) in nd.outputs.iter().zip(outs) {
                 if !name.is_empty() {
                     vals.insert(name.clone(), v);

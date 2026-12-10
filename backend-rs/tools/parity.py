@@ -63,6 +63,7 @@ def make_images() -> dict[str, Path]:
         f = cv2.imread(str(face), cv2.IMREAD_COLOR).astype(np.float32) / 255
         imgs["face"] = cv2.resize(f, (192, 192), interpolation=cv2.INTER_AREA)
         imgs["face_small"] = cv2.resize(f, (48, 48), interpolation=cv2.INTER_AREA)
+        imgs["face320"] = cv2.resize(f, (320, 320), interpolation=cv2.INTER_AREA)
         # a slightly rotated, shifted and scaled copy for alignment
         m = cv2.getRotationMatrix2D((96, 96), 2.0, 1.02)
         m[:, 2] += (3.0, -2.0)
@@ -177,7 +178,11 @@ def find_image_outputs(sid, inputs, images) -> list[int]:
     return [ids[i] for i, t in types.get("node", {}).items() if isinstance(t, dict) and t.get("name") == "Image"]
 
 
-def compare(name: str, sid: str, inputs: dict[int, object], images, tol: float) -> bool:
+def compare(name: str, sid: str, inputs: dict[int, object], images, tol) -> bool:
+    # tol: max abs difference, or (max, mean) to also bound the mean difference
+    mean_tol = None
+    if isinstance(tol, tuple):
+        tol, mean_tol = tol
     res = {}
     image_outputs = find_image_outputs(sid, inputs, images)
     for label, url in (("py", PY), ("rs", RS)):
@@ -209,7 +214,7 @@ def compare(name: str, sid: str, inputs: dict[int, object], images, tol: float) 
             continue
         d = np.abs(a.astype(np.float64) - b.astype(np.float64)) / (65535 if a.dtype == np.uint16 else 255)
         mx, mean = float(d.max()), float(d.mean())
-        if mx > tol:
+        if mx > tol or (mean_tol is not None and mean > mean_tol):
             ok = False
         msgs.append(f"{f.name}: max {mx:.2e} mean {mean:.2e}")
     pnode, rnode = pt.get("node", {}), rt.get("node", {})
