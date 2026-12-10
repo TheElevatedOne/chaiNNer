@@ -27,6 +27,7 @@ pub fn register(r: &mut Registry) {
     r.regular("chainner:onnx:rembg", rembg::remove_background);
     r.regular("chainner:onnx:optimize_model", optimize_model);
     r.regular("chainner:onnx:interpolate_models", interpolate_models);
+    r.regular("chainner:onnx:convert_to_ncnn", convert_to_ncnn);
     r.generator("chainner:onnx:load_models", load_models);
 }
 
@@ -114,7 +115,7 @@ fn infer(m: &Model, bhwc: bool, b: usize, c: usize, w: usize, h: usize) -> Resul
     let shape = if bhwc { vec![b, h, w, c] } else { vec![b, c, h, w] };
     let mut p = [1usize; R];
     p[R - 4..].copy_from_slice(&shape);
-    let s = Session::new(Model { opset: m.opset, nodes: m.nodes.clone(), inits: m.inits.clone(), inputs: m.inputs.clone(), outputs: m.outputs.clone() }, &dev)?;
+    let s = Session::new(Model { all_inputs: m.all_inputs.clone(), opset: m.opset, nodes: m.nodes.clone(), inits: m.inits.clone(), inputs: m.inputs.clone(), outputs: m.outputs.clone() }, &dev)?;
     let (_, o) = s.run(Tensor::<R>::zeros(p, &dev), shape, &|| Ok(()))?;
     ensure!(o.len() == 4, "expected a 4-D output");
     Ok(if bhwc { (o[1], o[2], o[3]) } else { (o[2], o[3], o[1]) })
@@ -379,6 +380,14 @@ fn optimize_model(_: &Ctx, a: Args) -> Result<Vec<Value>> {
     let m = a.opaque::<OnnxModel>(0)?;
     let bytes = crate::onnx::optimize::optimize(&m.bytes).unwrap_or_else(|_| m.bytes.to_vec());
     out([Value::Opaque(Arc::new(load_bytes(bytes)?))])
+}
+
+fn convert_to_ncnn(_: &Ctx, a: Args) -> Result<Vec<Value>> {
+    let m = a.opaque::<OnnxModel>(0)?;
+    let fp16 = a.i64(1)? != 0;
+    let bytes = crate::onnx::optimize::optimize(&m.bytes).unwrap_or_else(|_| m.bytes.to_vec());
+    let model = crate::nodes::ncnn::NcnnModel::new(crate::onnx::to_ncnn::convert(&bytes, fp16)?)?;
+    out([Value::Opaque(Arc::new(model)), Value::Str(if fp16 { "fp16" } else { "fp32" }.to_string())])
 }
 
 fn interpolate_models(ctx: &Ctx, a: Args) -> Result<Vec<Value>> {

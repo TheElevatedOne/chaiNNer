@@ -104,6 +104,11 @@ fn schema_params(op: &str) -> Result<Vec<(i64, String, PV)>> {
         .collect())
 }
 
+/// Whether `op` has param `pid` in the schema (Python raises KeyError otherwise).
+pub fn has_param(op: &str, pid: i64) -> bool {
+    schema_params(op).is_ok_and(|sp| sp.iter().any(|(k, _, _)| *k == pid))
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Params {
     pub op: String,
@@ -474,7 +479,11 @@ pub fn broadcast_data(m: &Model) -> Result<(i64, i64, i64, i64, &'static str)> {
         match l.op.as_str() {
             "Interp" => match m.layers.get(i + 1) {
                 Some(next) => {
-                    if next.op != "BinaryOp" && next.p(0).i() != 0 {
+                    if next.op != "BinaryOp" && !has_param(&next.op, 0) {
+                        // Python's param lookup raises KeyError
+                        bail!("{}", if SCHEMA.contains_key(&next.op) { "'0'".to_string() } else { format!("'{}'", next.op) });
+                    }
+                    if next.op != "BinaryOp" && next.p(0).f() != 0.0 {
                         scale *= l.p(1).f();
                     }
                 }

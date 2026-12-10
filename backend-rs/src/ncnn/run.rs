@@ -28,7 +28,7 @@ impl Blob {
 pub struct Net {
     model: Model,
     dev: Device,
-    weights: HashMap<(usize, String), Tensor<4>>,
+    weights: HashMap<(usize, usize), Tensor<4>>,
 }
 
 fn act(x: Tensor<4>, ty: i64, p: &[f64]) -> Tensor<4> {
@@ -58,22 +58,34 @@ impl Net {
             if l.op == "ncnnfused" {
                 continue;
             }
-            for (name, w) in &l.weights {
+            // ncnn reads weights sequentially, so they are addressed by position (converted
+            // models name them differently, e.g. InnerProduct "B"/"C")
+            for (k, (_, w)) in l.weights.iter().enumerate() {
                 let n = w.data.len();
-                // conv weights as [out, in, kh, kw]; everything else flat in the last dim
-                let shape = match (l.op.as_str(), name.as_str()) {
-                    ("Convolution" | "Deconvolution", "weight") => [w.shape[0], w.shape[1], w.shape[2], w.shape[3]],
-                    ("ConvolutionDepthWise", "weight") => [w.shape[0] * w.shape[1], w.shape[2], w.shape[3], w.shape[4]],
-                    _ => [1, 1, 1, n],
+                let conv = matches!(l.op.as_str(), "Convolution" | "ConvolutionDepthWise" | "Deconvolution") && k == 0;
+                let shape = if conv {
+                    // [out, in / groups, kh, kw] from the params
+                    let (no, kw, kh) = (l.p(0).i().max(1) as usize, l.p(1).i().max(1) as usize, l.p(11).i().max(1) as usize);
+                    ensure!(n % (no * kw * kh) == 0, "bad weight size in {}", l.name);
+                    [no, n / (no * kw * kh), kh, kw]
+                } else {
+                    [1, 1, 1, n]
                 };
-                weights.insert((i, name.clone()), Tensor::<4>::from_data(TensorData::new(w.data.clone(), shape), opts()));
+                weights.insert((i, k), Tensor::<4>::from_data(TensorData::new(w.data.clone(), shape), opts()));
             }
         }
         Ok(Net { model, dev: dev.clone(), weights })
     }
 
     fn w(&self, i: usize, name: &str) -> Result<Tensor<4>> {
-        self.weights.get(&(i, name.to_string())).cloned().ok_or_else(|| anyhow!("layer {} has no {name} weight", self.model.layers[i].name))
+        let k = match name {
+            "weight" | "slope" | "scale" => 0,
+            "mean" | "bias" => 1,
+            "variance" => 2,
+            _ => 3,
+        };
+        let k = if self.model.layers[i].op == "BatchNorm" && name == "bias" { 3 } else { k };
+        self.weights.get(&(i, k)).cloned().ok_or_else(|| anyhow!("layer {} has no {name} weight", self.model.layers[i].name))
     }
 
     fn per_channel(&self, i: usize, name: &str, c: usize) -> Result<Tensor<4>> {
@@ -415,7 +427,7 @@ impl Net {
                 } else {
                     avg_pool2d(
                         b.t,
-                        AvgPoolOptions::new([kh, kw]).with_stride([sh, sw]).with_padding_pairs([(pt, pb), (pl, pr)]).with_count_include_pad(pi(6) == 0).with_ceil_mode(ceil),
+                        AvgPoolOptions::new([kh, kw]).with_stride([sh, sw]).with_padding_pairs([(pt, pb), (pl, pr)]).with_count_include_pad(pi(6) != 0).with_ceil_mode(ceil),
                     )
                 };
                 one(t, 3)
@@ -507,6 +519,51 @@ impl Net {
                     o => bail!("unsupported Permute order {o}"),
                 };
                 one(b.t.permute([0, perm[0], perm[1], perm[2]]), 3)
+            }
+            "InstanceNorm" | "GroupNorm" => {
+                let b = x()?;
+                let [c, h, w] = b.chw();
+                let (groups, eps, affine) = if l.op == "InstanceNorm" { (c, pf(1), pi(2)) } else { (pi(0) as usize, pf(2), pi(3)) };
+                ensure!(groups > 0 && c % groups == 0, "bad group count");
+                let t = b.t.reshape([1, groups, c / groups * h, w]);
+                let mean = t.clone().mean_dim(2).mean_dim(3);
+                let d = t - mean;
+                let var = d.clone().powi_scalar(2).mean_dim(2).mean_dim(3);
+                let mut y = (d / (var + eps).sqrt()).reshape([1, c, h, w]);
+                if affine != 0 {
+                    y = y * self.per_channel(i, "scale", c)? + self.per_channel(i, "bias", c)?;
+                }
+                one(y, b.dims)
+            }
+            "Softplus" => {
+                let b = x()?;
+                one((b.t.exp() + 1.0).log(), b.dims)
+            }
+            "ShuffleChannel" => {
+                let b = x()?;
+                let [c, h, w] = b.chw();
+                let g = pi(0) as usize;
+                ensure!(g > 0 && c % g == 0, "bad ShuffleChannel group");
+                let (a, bb) = if pi(1) != 0 { (c / g, g) } else { (g, c / g) };
+                one(b.t.reshape([a, bb, h, w]).swap_dims(0, 1).reshape([1, c, h, w]), 3)
+            }
+            "Reorg" => {
+                let b = x()?;
+                let [c, h, w] = b.chw();
+                let s = pi(0) as usize;
+                // [c, h/s, s, w/s, s] -> [c, s, s, h/s, w/s]
+                let t = b.t.reshape([c, h / s, s, w / s * s]).reshape([c * (h / s), s, w / s, s]);
+                let t = t.permute([0, 1, 3, 2]).reshape([c, h / s, s * s, w / s]).swap_dims(1, 2);
+                one(t.reshape([1, c * s * s, h / s, w / s]), 3)
+            }
+            "Normalize" => {
+                let b = x()?;
+                let [c, _, _] = b.chw();
+                ensure!(pi(1) == 1 && pi(0) == 0, "only channel-wise Normalize is supported");
+                let n = b.t.clone().powi_scalar(2).sum_dim(1).sqrt().clamp_min(pf(2));
+                let s = self.w(i, "scale")?.reshape([1, 1, 1, 1]);
+                let _ = c;
+                one(b.t / n * s, b.dims)
             }
             "MemoryData" => bail!("MemoryData layers are not supported"),
             op => bail!("Unsupported NCNN layer type: {op}"),

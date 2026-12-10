@@ -256,6 +256,8 @@ pub struct TensorP {
     pub dims: Vec<usize>,
     pub dtype: i64,
     pub data: Data,
+    /// Byte length of `raw_data` (0 when the values are in the typed fields).
+    pub raw_len: usize,
 }
 
 impl TensorP {
@@ -321,7 +323,7 @@ impl TensorP {
         if len != n {
             bail!("tensor {} has {len} values, expected {n}", m.str(f::TENSOR_NAME));
         }
-        Ok(TensorP { name: m.str(f::TENSOR_NAME), dims, dtype, data })
+        Ok(TensorP { name: m.str(f::TENSOR_NAME), dims, dtype, data, raw_len: raw.map_or(0, |b| b.len()) })
     }
 
     pub fn is_float(&self) -> bool {
@@ -468,6 +470,8 @@ impl ValueInfo {
 /// A parsed ONNX model (graph only; the bytes are kept by the caller).
 #[derive(Debug)]
 pub struct Model {
+    /// Graph input names including initializers listed as inputs.
+    pub all_inputs: Vec<String>,
     pub opset: i64,
     pub nodes: Vec<Node>,
     pub inits: Vec<TensorP>,
@@ -489,8 +493,10 @@ impl Model {
         let names: std::collections::HashSet<&str> = inits.iter().map(|t| t.name.as_str()).collect();
         let inputs: Vec<ValueInfo> = g.msgs(f::GRAPH_INPUT)?.iter().map(ValueInfo::parse).collect::<Result<Vec<_>>>()?;
         // old exporters list initializers as graph inputs too
+        let all_inputs = inputs.iter().map(|i| i.name.clone()).collect();
         let inputs = inputs.into_iter().filter(|i| !names.contains(i.name.as_str())).collect();
         Ok(Model {
+            all_inputs,
             opset,
             nodes: g.msgs(f::GRAPH_NODE)?.iter().map(Node::parse).collect::<Result<Vec<_>>>()?,
             inits,
