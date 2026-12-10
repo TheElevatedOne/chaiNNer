@@ -1,5 +1,6 @@
 //! Node implementations, by package (like `backend/src/packages`).
 
+pub mod ncnn;
 pub mod onnx;
 pub mod pytorch;
 pub mod standard;
@@ -13,6 +14,7 @@ pub fn register(r: &mut Registry) {
     standard::register(r);
     pytorch::register(r);
     onnx::register(r);
+    ncnn::register(r);
 }
 
 /// Broadcast data and type of package-owned values (models).
@@ -22,6 +24,9 @@ pub fn broadcast_opaque(v: &dyn Opaque) -> (Json, Json) {
     }
     if let Some(m) = v.as_any().downcast_ref::<onnx::OnnxModel>() {
         return onnx::broadcast(m);
+    }
+    if let Some(m) = v.as_any().downcast_ref::<ncnn::NcnnModel>() {
+        return ncnn::broadcast(m);
     }
     (Json::Null, Json::Null)
 }

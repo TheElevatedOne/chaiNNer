@@ -158,7 +158,7 @@ def case_chain(sid: str, inputs: dict[int, object], images: dict[str, Path], out
                       ".param": "chainner:ncnn:load_model"}[file.suffix]
             lid = f"loadmodel_{k}"
             nodes.append({"id": lid, "schemaId": loader, "nodeType": "regularNode",
-                          "inputs": defaults(loader, {0: str(file)})})
+                          "inputs": defaults(loader, {0: str(file), 1: str(file.with_suffix(".bin"))} if file.suffix == ".param" else {0: str(file)})})
             over[k] = e(lid, 0)
         elif isinstance(val, str) and val.startswith("@"):
             over[k] = str(WORK / val[1:])  # a path in WORKDIR
