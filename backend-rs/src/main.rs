@@ -44,6 +44,13 @@ fn main() -> anyhow::Result<()> {
         // SAFETY: called first thing in main, before any other thread exists.
         unsafe { std::env::set_var("CUBECL_AUTOTUNE_LEVEL", "minimal") };
     }
+    // Batching several kernels into one wgpu submission (default 32) intermittently
+    // corrupts results (RIFE alignment, timing-dependent); one task per submission has
+    // been reliable at a small speed cost. Set CUBECL_WGPU_MAX_TASKS to override.
+    if std::env::var_os("CUBECL_WGPU_MAX_TASKS").is_none() {
+        // SAFETY: as above.
+        unsafe { std::env::set_var("CUBECL_WGPU_MAX_TASKS", "1") };
+    }
     let mut port: u16 = 8000;
     let mut storage_dir: Option<PathBuf> = None;
     let mut args = std::env::args().skip(1);
