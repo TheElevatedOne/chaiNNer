@@ -35,6 +35,13 @@ Options:
 ";
 
 fn main() -> anyhow::Result<()> {
+    // CubeCL's default ("balanced") autotune intermittently picks kernels that
+    // give wrong results in some fused graphs (seen in RIFE alignment); the
+    // minimal level has been reliable. Set CUBECL_AUTOTUNE_LEVEL to override.
+    if std::env::var_os("CUBECL_AUTOTUNE_LEVEL").is_none() {
+        // SAFETY: called first thing in main, before any other thread exists.
+        unsafe { std::env::set_var("CUBECL_AUTOTUNE_LEVEL", "minimal") };
+    }
     let mut port: u16 = 8000;
     let mut storage_dir: Option<PathBuf> = None;
     let mut args = std::env::args().skip(1);

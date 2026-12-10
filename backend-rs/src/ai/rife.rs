@@ -129,7 +129,7 @@ fn swap_flow(f: &Tensor<4>) -> Tensor<4> {
 
 /// `torch.nn.functional.grid_sample(x, grid, "bicubic", "border", align_corners=True)`
 /// with the grid given in pixels (gx, gy), shape (h, w) each.
-fn grid_sample_bicubic(x: Tensor<4>, gx: Tensor<2>, gy: Tensor<2>) -> Tensor<4> {
+pub(crate) fn grid_sample_bicubic(x: Tensor<4>, gx: Tensor<2>, gy: Tensor<2>) -> Tensor<4> {
     let [b, c, ih, iw] = x.dims();
     let [h, w] = gx.dims();
     let x0 = gx.clone().floor();
@@ -195,19 +195,24 @@ fn gauss_blur(x: Tensor<4>, sigma: f64) -> Tensor<4> {
 
 /// Separable box filter of size `k` on the 2 flow channels; `reflect` pads first, else zero `padding="same"`.
 fn box_flow(x: Tensor<4>, k: usize, reflect: bool) -> Tensor<4> {
-    let dev = x.device();
-    let opts = || TensorCreationOptions::new(dev.clone()).with_dtype(x.dtype());
-    let v = vec![1.0 / k as f32; 2 * k];
-    let kx = Tensor::<4>::from_data(TensorData::new(v.clone(), [2, 1, 1, k]), opts());
-    let ky = Tensor::<4>::from_data(TensorData::new(v, [2, 1, k, 1]), opts());
+    // Sums of shifted slices instead of a grouped 1xk conv: wgpu autotune can
+    // pick a conv kernel that gives wrong results for these shapes.
     let r = k / 2;
-    if reflect {
-        let x = conv2d(x.pad((r, r, 0, 0), PadMode::Reflect), kx, None, ConvOptions::new([1, 1], [0, 0], [1, 1], 2));
-        conv2d(x.pad((0, 0, r, r), PadMode::Reflect), ky, None, ConvOptions::new([1, 1], [0, 0], [1, 1], 2))
-    } else {
-        let x = conv2d(x, kx, None, ConvOptions::new([1, 1], [0, r], [1, 1], 2));
-        conv2d(x, ky, None, ConvOptions::new([1, 1], [r, 0], [1, 1], 2))
-    }
+    let along = |x: Tensor<4>, dim: usize| -> Tensor<4> {
+        let x = match (reflect, dim) {
+            (true, 3) => x.pad((r, r, 0, 0), PadMode::Reflect),
+            (true, _) => x.pad((0, 0, r, r), PadMode::Reflect),
+            (false, 3) => x.pad((r, r, 0, 0), PadMode::Constant(0.0)),
+            (false, _) => x.pad((0, 0, r, r), PadMode::Constant(0.0)),
+        };
+        let n = x.dims()[dim] - 2 * r;
+        let mut acc = x.clone().narrow(dim, 0, n);
+        for i in 1..k {
+            acc = acc + x.clone().narrow(dim, i, n);
+        }
+        acc / k as f64
+    };
+    along(along(x, 3), 2)
 }
 
 fn idx_tensor(v: Vec<i64>, dev: &Device) -> Tensor<1, Int> {

@@ -364,6 +364,9 @@ CASES = [
     ("pt_align_p2", "chainner:pytorch:image_align_rife", {0: "img:face_moved", 1: "img:face", 3: 2}, 1e-3),
     ("pt_align_p4_lq", "chainner:pytorch:image_align_rife", {0: "img:face_moved", 1: "img:face", 3: 4, 5: True}, 1e-3),
     ("pt_align_mask", "chainner:pytorch:image_align_rife", {0: "img:rgb", 1: "img:rgb", 2: "img:mask", 3: 3}, 1e-3),
+    # wide search: the homography (OpenCV MAGSAC++ vs RANSAC + least squares) differs slightly
+    ("pt_align_wide", "chainner:pytorch:image_align_rife", {0: "img:face_moved", 1: "img:face", 3: 2, 4: True}, 2e-2),
+    ("pt_align_wide_mask", "chainner:pytorch:image_align_rife", {0: "img:face_moved", 1: "img:face", 2: "img:face_small", 3: 1, 4: True}, 3e-2),
     ("pt_load_esrgan_new", "chainner:pytorch:load_model", {0: "@models/esrgan_x4_new.pth"}),
     ("pt_load_unshuffle", "chainner:pytorch:load_model", {0: "@models/esrgan_x2_unshuffle.pth"}),
     ("pt_load_compact", "chainner:pytorch:load_model", {0: "@models/compact_x1_gray.pth"}),
