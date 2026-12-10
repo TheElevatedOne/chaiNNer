@@ -25,6 +25,8 @@ pub fn register(r: &mut Registry) {
     r.regular("chainner:onnx:model_info", model_info);
     r.regular("chainner:onnx:upscale_image", upscale_image);
     r.regular("chainner:onnx:rembg", rembg::remove_background);
+    r.regular("chainner:onnx:optimize_model", optimize_model);
+    r.regular("chainner:onnx:interpolate_models", interpolate_models);
     r.generator("chainner:onnx:load_models", load_models);
 }
 
@@ -370,6 +372,39 @@ fn upscale_image(ctx: &Ctx, a: Args) -> Result<Vec<Value>> {
     let tile = a.i64(2)?;
     let tile = if tile == -3 { a.i64(3)? } else { tile };
     let separate_alpha = a.bool(4).unwrap_or(false);
+    out([Value::image(upscale(ctx, &img, model, tile, separate_alpha)?)])
+}
+
+fn optimize_model(_: &Ctx, a: Args) -> Result<Vec<Value>> {
+    let m = a.opaque::<OnnxModel>(0)?;
+    let bytes = crate::onnx::optimize::optimize(&m.bytes).unwrap_or_else(|_| m.bytes.to_vec());
+    out([Value::Opaque(Arc::new(load_bytes(bytes)?))])
+}
+
+fn interpolate_models(ctx: &Ctx, a: Args) -> Result<Vec<Value>> {
+    let amount = a.f64(2)?;
+    if amount == 0.0 {
+        return out([Value::Opaque(a.opaque_arc(0)?), Value::Number(100.0), Value::Number(0.0)]);
+    }
+    if amount == 100.0 {
+        return out([Value::Opaque(a.opaque_arc(1)?), Value::Number(0.0), Value::Number(100.0)]);
+    }
+    let (ma, mb) = (a.opaque::<OnnxModel>(0)?, a.opaque::<OnnxModel>(1)?);
+    use crate::onnx::optimize::{interpolate, optimize};
+    let oa = optimize(&ma.bytes).unwrap_or_else(|_| ma.bytes.to_vec());
+    let ob = optimize(&mb.bytes).unwrap_or_else(|_| mb.bytes.to_vec());
+    let model = load_bytes(interpolate(&oa, &ob, amount)?)?;
+    // check_will_upscale
+    if model.sub_type == "Generic" {
+        let fake = Image::from_data(3, 3, 3, vec![1.0; 27])?;
+        let r = upscale(ctx, &fake, &model, -1, false)?;
+        let mean = r.data.iter().map(|&v| v as f64).sum::<f64>() / r.data.len() as f64;
+        ensure!(mean > 0.5, "These models are not compatible and not able to be interpolated together");
+    }
+    out([Value::Opaque(Arc::new(model)), Value::Number(100.0 - amount), Value::Number(amount)])
+}
+
+fn upscale(ctx: &Ctx, img: &Image, model: &OnnxModel, tile: i64, separate_alpha: bool) -> Result<Image> {
     let dev = onnx_device(ctx);
     let session = model.session(&dev)?;
     let m = &session.model;
@@ -400,5 +435,5 @@ fn upscale_image(ctx: &Ctx, a: Args) -> Result<Vec<Value>> {
         let mut f = |t: &Image| -> Result<TileOut> { Ok(TileOut::Image(run_tile(&session, &dev, t, bhwc, fp16, req, &check)?)) };
         auto_split(i, &mut f, tiler, &|p| (ctx.progress)(p))
     };
-    out([Value::image(convenient_upscale(&img, in_nc, out_nc, &mut op, separate_alpha, true)?)])
+    convenient_upscale(img, in_nc, out_nc, &mut op, separate_alpha, true)
 }
