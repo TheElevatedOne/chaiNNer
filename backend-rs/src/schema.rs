@@ -96,6 +96,9 @@ pub struct NodeSchema {
     /// Outputs (ids) whose images are not clipped to 0..1.
     #[serde(rename = "_unclipped", default)]
     pub unclipped: Vec<u32>,
+    /// Image outputs (id as string) with a fixed channel count.
+    #[serde(rename = "_channels", default)]
+    pub out_channels: std::collections::HashMap<String, usize>,
 }
 
 impl NodeSchema {
@@ -170,6 +173,7 @@ impl Schema {
                 n.remove("_package");
                 n.remove("_lazy");
                 n.remove("_unclipped");
+                n.remove("_channels");
                 Json::Object(n)
             })
             .collect();

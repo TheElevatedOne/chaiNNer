@@ -171,6 +171,8 @@ for node, sub in api.registry.nodes.values():
             "_lazy": [i.id for i in node.inputs if getattr(i, "lazy", False)],
             # image outputs that are NOT clipped to 0..1 by ImageOutput.enforce
             "_unclipped": [o.id for o in node.outputs if getattr(o, "assume_normalized", True) is True],
+            # image outputs with a fixed channel count that ImageOutput.enforce checks
+            "_channels": {str(o.id): o.channels for o in node.outputs if getattr(o, "channels", None) is not None},
         }
     )
 

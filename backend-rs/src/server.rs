@@ -38,7 +38,7 @@ pub fn router(state: Shared) -> Router {
         .route("/nodes", get(nodes))
         .route("/packages", get(packages))
         .route("/installed-dependencies", get(|| async { axum::Json(json!({})) }))
-        .route("/features", get(|| async { axum::Json(json!([])) }))
+        .route("/features", get(features))
         .route("/python-info", get(python_info))
         .route("/system-usage", get(system_usage))
         .route("/run", post(run))
@@ -53,6 +53,12 @@ pub fn router(state: Shared) -> Router {
         .route("/setup-sse", get(setup_sse))
         .route("/shutdown", post(shutdown))
         .with_state(state)
+}
+
+/// Package feature states (the External package's Stable Diffusion connection check).
+async fn features() -> axum::Json<serde_json::Value> {
+    let v = tokio::task::spawn_blocking(crate::nodes::external::features).await.unwrap_or_default();
+    axum::Json(serde_json::Value::Array(v))
 }
 
 async fn nodes() -> axum::Json<Json> {

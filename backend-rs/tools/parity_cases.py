@@ -394,6 +394,18 @@ CASES = [
     ("ncnn_compact_rgba", "chainner:ncnn:upscale_image", {0: "img:rgba", 1: "model:ncnn_compact_x2.param"}, 1e-3),
     ("ncnn_scale", "chainner:ncnn:model_dim", {0: "model:ncnn_esrgan_x4.param"}, 0),
     ("ncnn_interp", "chainner:ncnn:interpolate_models", {0: "model:ncnn_compact_x2.param", 1: "model:ncnn_compact_x2_b.param", 2: 30}, 0),
+    # External Stable Diffusion: needs tools/sd_mock.py on :18799 and both backends started with
+    # STABLE_DIFFUSION_PROTOCOL=http STABLE_DIFFUSION_PORT=18799 (sd_mock logs requests for comparison)
+    ("sd_interrogate", "chainner:external_stable_diffusion:interrograte", {0: "img:rgb"}, 0),
+    ("sd_txt2img", "chainner:external_stable_diffusion:txt2img", {0: "a cat", 1: "dog", 2: 1234567, 3: 10, 4: "DPM++ 2M Karras", 5: 6.5, 6: 100, 7: 70, 8: 1}, 0),
+    ("sd_img2img", "chainner:external_stable_diffusion:img2img", {0: "img:rgba", 1: "a cat", 3: 0.6, 4: -5, 8: 2, 9: 130, 10: 90}, 0),
+    ("sd_inpaint", "chainner:external_stable_diffusion:img2img_inpainting", {0: "img:rgb", 1: "img:gray", 2: "x", 15: "OnlyMasked", 13: 7}, 0),
+    ("sd_inpaint_whole", "chainner:external_stable_diffusion:img2img_inpainting", {0: "img:rgb", 1: "img:gray", 10: 200, 11: 136}, 0),
+    ("sd_outpaint", "chainner:external_stable_diffusion:img2img_outpainting", {0: "img:rgb", 11: 64, 14: 0}, 0),
+    ("sd_outpaint_mk2", "chainner:external_stable_diffusion:img2img_outpainting", {0: "img:gray", 11: 32, 13: 0, 17: 1, 19: 1.5}, 0),
+    ("sd_upscale_by", "chainner:external_stable_diffusion:upscaling", {0: "img:rgb", 2: 2.5, 6: "ESRGAN_4x", 7: 1, 8: "LDSR", 9: 0.3}, 0),
+    ("sd_upscale_to", "chainner:external_stable_diffusion:upscaling", {0: "img:rgb", 1: "ScaleTo", 3: 300, 4: 120}, 0),
+    ("sd_upscale_to_nocrop", "chainner:external_stable_diffusion:upscaling", {0: "img:rgb", 1: "ScaleTo", 3: 300, 4: 120, 5: 0}, 0),
     ("onnx_esrgan_tiled", "chainner:onnx:upscale_image", {0: "img:face", 1: "model:esrgan_x4.onnx", 2: 64}, 1e-4),
     ("onnx_compact_rgba", "chainner:onnx:upscale_image", {0: "img:rgba", 1: "model:compact_x2.onnx"}, 1e-4),
     ("onnx_info_silueta", "chainner:onnx:model_info", {0: "model:silueta.onnx"}, 0),

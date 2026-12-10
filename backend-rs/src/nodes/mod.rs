@@ -1,5 +1,6 @@
 //! Node implementations, by package (like `backend/src/packages`).
 
+pub mod external;
 pub mod ncnn;
 pub mod onnx;
 pub mod pytorch;
@@ -15,6 +16,7 @@ pub fn register(r: &mut Registry) {
     pytorch::register(r);
     onnx::register(r);
     ncnn::register(r);
+    external::register(r);
 }
 
 /// Broadcast data and type of package-owned values (models).

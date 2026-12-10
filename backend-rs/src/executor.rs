@@ -713,6 +713,16 @@ fn enforce_outputs(schema: &NodeSchema, mut outputs: Vec<Value>) -> Result<Vec<V
                     img.height
                 );
             }
+            if let Some(&want) = schema.out_channels.get(&o.id.to_string())
+                && img.channels != want
+            {
+                bail!(
+                    "The output {} was supposed to return {} but actually returned {}. This is a bug in the implementation of the node. Please report this bug.",
+                    o.label,
+                    format_channels(&[want], "image", false),
+                    format_channels(&[img.channels], "image", false)
+                );
+            }
         }
     }
     Ok(outputs)

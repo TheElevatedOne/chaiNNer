@@ -22,6 +22,7 @@ half = "2"
 safetensors = "0.6"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 base64 = "0.22"
+ureq = { version = "3", features = ["json"] }
 futures = "0.3"
 # image operations of chainner_ext (chaiNNer-rs, MIT/Apache-2.0), for identical results
 image-core = { git = "https://github.com/chaiNNer-org/chaiNNer-rs", rev = "6f6ead6064f81b4049d3deb803c9279c7950736b" }
