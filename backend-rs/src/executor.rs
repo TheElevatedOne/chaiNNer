@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Instant;
 
 use anyhow::{Result, anyhow, bail};
@@ -23,6 +23,23 @@ pub type Outputs = Arc<Vec<Value>>;
 pub type Events = Arc<dyn Fn(&str, Json) + Send + Sync>;
 
 static EXECUTION_NUMBER: AtomicU64 = AtomicU64::new(0);
+
+/// Workers of the running parallel batch (1 otherwise); memory estimates divide by it.
+static PARALLEL_WORKERS: AtomicUsize = AtomicUsize::new(1);
+
+pub fn parallel_workers() -> usize {
+    PARALLEL_WORKERS.load(Ordering::Relaxed).max(1)
+}
+
+struct ParallelGuard;
+impl Drop for ParallelGuard {
+    fn drop(&mut self) {
+        PARALLEL_WORKERS.store(1, Ordering::Relaxed);
+    }
+}
+
+/// The next item of a generator group: `(generator, its outputs)` per generator.
+type Item = Result<Vec<(NodeId, Vec<Value>)>>;
 
 // ---------------------------------------------------------------- chain
 
@@ -198,27 +215,43 @@ pub fn is_aborted(e: &anyhow::Error) -> bool {
 // ---------------------------------------------------------------- executor
 
 pub struct Executor {
-    pub chain: Chain,
+    pub chain: Arc<Chain>,
     pub options: Json,
     pub control: Arc<Control>,
     pub events: Events,
     pub storage_dir: PathBuf,
     pub send_broadcast: bool,
     cache: RefCell<HashMap<NodeId, Outputs>>,
+    /// Read-only outputs shared from the main executor (parallel batch workers).
+    parent: Option<Arc<HashMap<NodeId, Outputs>>>,
     execution_number: u64,
 }
 
 impl Executor {
     pub fn new(chain: Chain, options: Json, control: Arc<Control>, events: Events, storage_dir: PathBuf, send_broadcast: bool) -> Self {
         Self {
-            chain,
+            chain: Arc::new(chain),
             options,
             control,
             events,
             storage_dir,
             send_broadcast,
             cache: RefCell::new(HashMap::new()),
+            parent: None,
             execution_number: EXECUTION_NUMBER.fetch_add(1, Ordering::Relaxed) + 1,
+        }
+    }
+
+    /// The parts a parallel worker is built from (all `Send`).
+    fn worker_parts(&self) -> WorkerParts {
+        WorkerParts {
+            chain: self.chain.clone(),
+            options: self.options.clone(),
+            control: self.control.clone(),
+            events: self.events.clone(),
+            storage_dir: self.storage_dir.clone(),
+            send_broadcast: self.send_broadcast,
+            execution_number: self.execution_number,
         }
     }
 
@@ -275,6 +308,9 @@ impl Executor {
     /// The outputs of a regular node (computed once, then cached).
     fn process(&self, id: &NodeId) -> Result<Outputs> {
         if let Some(v) = self.cache.borrow().get(id).cloned() {
+            return Ok(v);
+        }
+        if let Some(v) = self.parent.as_ref().and_then(|p| p.get(id)).cloned() {
             return Ok(v);
         }
         let (schema, imp) = {
@@ -433,8 +469,15 @@ impl Executor {
         let mut times: Vec<f64> = Vec::new();
         let mut deferred: Vec<String> = Vec::new();
         let mut index = 0usize;
+        let (workers, separate) = self.parallel_settings();
+        if workers > 1 {
+            let (n, d, t) = self.iterate_parallel(&mut generated, &mut collectors, &output_nodes, &iterated, expected, fail_fast, workers, separate)?;
+            index = n;
+            deferred = d;
+            times = t;
+        }
 
-        loop {
+        while workers <= 1 {
             self.control.check()?;
             let item_start = Instant::now();
             // next item of every generator
@@ -529,6 +572,243 @@ impl Executor {
             bail!("Errors occurred during iteration:\n- {}", deferred.join("\n- "));
         }
         Ok(())
+    }
+
+    /// `parallel_workers` and `parallel_separate_models` of the standard package.
+    fn parallel_settings(&self) -> (usize, bool) {
+        let st = self.options.get("chaiNNer_standard");
+        let raw = st.and_then(|s| s.get("parallel_workers"));
+        let workers = match raw {
+            Some(Json::Number(n)) => n.as_f64().unwrap_or(1.0),
+            Some(Json::String(s)) => s.trim().parse().unwrap_or(1.0),
+            _ => 1.0,
+        };
+        let separate = st.and_then(|s| s.get("parallel_separate_models")).and_then(Json::as_bool).unwrap_or(true);
+        ((workers.round() as i64).clamp(1, 64) as usize, separate)
+    }
+
+    /// Run one item of a batch in this (worker) executor; returns the iterated
+    /// inputs of every collector, in `collectors` order.
+    fn run_item(&self, values: Vec<(NodeId, Vec<Value>)>, output_nodes: &[NodeId], collectors: &[(NodeId, Vec<usize>, HashSet<usize>)]) -> Result<Vec<Vec<Value>>> {
+        for (id, outs) in values {
+            let outs = Arc::new(outs);
+            self.broadcast(&id, &outs, None);
+            self.cache.borrow_mut().insert(id, outs);
+        }
+        for o in output_nodes {
+            self.process(o)?;
+        }
+        let mut res = Vec::with_capacity(collectors.len());
+        for (cid, idx, skip) in collectors {
+            self.control.check()?;
+            let args = self.gather_inputs(cid, skip)?;
+            res.push(idx.iter().map(|i| args.values[*i].clone()).collect());
+        }
+        Ok(res)
+    }
+
+    /// Parallel batch mode: `workers` threads each run the iterated part of the chain
+    /// for the next item of the generators. Collectors get the items in their original
+    /// order on this thread. With `separate` off, the first item runs alone and what it
+    /// loaded outside the batch (models etc.) is shared by all workers.
+    #[allow(clippy::too_many_arguments)]
+    fn iterate_parallel(
+        &self,
+        generated: &mut [(NodeId, Generated, Vec<usize>)],
+        collectors: &mut [(NodeId, Box<dyn Collector>, f64)],
+        output_nodes: &[NodeId],
+        iterated: &HashSet<NodeId>,
+        expected: usize,
+        fail_fast: bool,
+        workers: usize,
+        separate: bool,
+    ) -> Result<(usize, Vec<String>, Vec<f64>)> {
+        eprintln!("Parallel batch: {workers} workers ({} model instances)", if separate { "separate" } else { "shared" });
+        PARALLEL_WORKERS.store(workers, Ordering::Relaxed);
+        let _guard = ParallelGuard;
+        let col_spec: Vec<(NodeId, Vec<usize>, HashSet<usize>)> = collectors
+            .iter()
+            .map(|(cid, _, _)| {
+                let schema = self.chain.nodes[cid].schema;
+                let idx = schema.iterated_input_indexes();
+                let skip = (0..schema.inputs.len()).filter(|i| !idx.contains(i)).collect();
+                (cid.clone(), idx, skip)
+            })
+            .collect();
+        // values that never change during the batch: the generators' partial outputs
+        let mut forget: HashSet<NodeId> = iterated.clone();
+        forget.extend(generated.iter().map(|(id, _, _)| id.clone()));
+        let base: HashMap<NodeId, Outputs> = self.cache.borrow().clone();
+
+        let pull = |gens: &mut [(NodeId, Generated, Vec<usize>)]| -> Option<Item> {
+            let mut vals = Vec::new();
+            let mut err = None;
+            for (id, g, iter_idx) in gens.iter_mut() {
+                match g.items.next() {
+                    None => return None,
+                    Some(Err(e)) => err = Some(self.node_error(id, Map::new(), e)),
+                    Some(Ok(values)) => {
+                        let mut outs = (*base[id]).clone();
+                        for (k, v) in iter_idx.iter().zip(values) {
+                            outs[*k] = v;
+                        }
+                        vals.push((id.clone(), outs));
+                    }
+                }
+            }
+            Some(match err {
+                Some(e) => Err(e),
+                None => Ok(vals),
+            })
+        };
+
+        let mut deferred: Vec<String> = Vec::new();
+        let mut times: Vec<f64> = Vec::new();
+        let mut pending: std::collections::BTreeMap<usize, Option<Vec<Vec<Value>>>> = Default::default();
+        let mut collect = 0usize;
+        let mut done = 0usize;
+        let mut last = Instant::now();
+        let parts = self.worker_parts();
+        let gen_ids: Vec<NodeId> = generated.iter().map(|(id, _, _)| id.clone()).collect();
+
+        // finished item -> collectors (in order) and progress
+        let mut finish = |this: &Self, collectors: &mut [(NodeId, Box<dyn Collector>, f64)], pending: &mut std::collections::BTreeMap<usize, Option<Vec<Vec<Value>>>>, deferred: &mut Vec<String>| -> Result<()> {
+            while let Some(inputs) = pending.remove(&collect) {
+                collect += 1;
+                let Some(inputs) = inputs else { continue };
+                for ((cid, col, time), values) in collectors.iter_mut().zip(inputs) {
+                    let schema = this.chain.nodes[cid].schema;
+                    let labels: Vec<String> = schema.iterated_input_indexes().iter().map(|i| schema.inputs[*i].label.clone()).collect();
+                    let t = Instant::now();
+                    let r = this.with_ctx(schema, cid, |ctx| col.iterate(ctx, Args::new(values, labels))).map_err(|e| this.node_error(cid, Map::new(), e));
+                    *time += t.elapsed().as_secs_f64();
+                    if let Err(e) = r {
+                        if is_aborted(&e) || fail_fast {
+                            return Err(e);
+                        }
+                        deferred.push(format!("{e:#}"));
+                        break;
+                    }
+                }
+            }
+            done += 1;
+            times.push(last.elapsed().as_secs_f64());
+            last = Instant::now();
+            for id in &gen_ids {
+                this.progress(id, &times, done, expected.max(done));
+            }
+            Ok(())
+        };
+
+        // shared models: the first item runs alone, here
+        let parent = if separate {
+            Arc::new(base.clone())
+        } else {
+            let first = parts.build(Some(Arc::new(base.clone())));
+            let Some(item) = pull(generated) else {
+                return Ok((0, deferred, Vec::new()));
+            };
+            let r = item.and_then(|v| first.run_item(v, output_nodes, &col_spec));
+            match r {
+                Ok(v) => {
+                    pending.insert(0, Some(v));
+                }
+                Err(e) => {
+                    if is_aborted(&e) || fail_fast {
+                        return Err(e);
+                    }
+                    deferred.push(format!("{e:#}"));
+                    pending.insert(0, None);
+                }
+            }
+            finish(self, collectors, &mut pending, &mut deferred)?;
+            let mut shared = base.clone();
+            for (k, v) in first.cache.borrow().iter() {
+                if !forget.contains(k) {
+                    shared.insert(k.clone(), v.clone());
+                }
+            }
+            Arc::new(shared)
+        };
+        let mut next = if separate { 0 } else { 1 };
+
+        let (job_tx, job_rx) = std::sync::mpsc::channel::<(usize, Item)>();
+        let job_rx = Arc::new(std::sync::Mutex::new(job_rx));
+        let (res_tx, res_rx) = std::sync::mpsc::channel::<(usize, Result<Vec<Vec<Value>>>)>();
+        let mut fatal: Option<anyhow::Error> = None;
+        std::thread::scope(|scope| {
+            for w in 0..workers {
+                let (job_rx, res_tx, parts, parent, col_spec, forget) = (job_rx.clone(), res_tx.clone(), parts.clone(), parent.clone(), col_spec.clone(), forget.clone());
+                let output_nodes = output_nodes.to_vec();
+                std::thread::Builder::new()
+                    .name(format!("chainner-batch-{w}"))
+                    .spawn_scoped(scope, move || {
+                        let worker = parts.build(Some(parent));
+                        loop {
+                            let job = job_rx.lock().unwrap().recv();
+                            let Ok((i, item)) = job else { break };
+                            let r = item.and_then(|v| worker.run_item(v, &output_nodes, &col_spec));
+                            {
+                                let mut c = worker.cache.borrow_mut();
+                                c.retain(|k, _| !forget.contains(k));
+                            }
+                            if res_tx.send((i, r)).is_err() {
+                                break;
+                            }
+                        }
+                    })
+                    .expect("spawning a batch worker");
+            }
+            drop(res_tx);
+            let mut in_flight = 0usize;
+            let mut exhausted = false;
+            loop {
+                while fatal.is_none() && !exhausted && in_flight < workers {
+                    if let Err(e) = self.control.check() {
+                        fatal = Some(e);
+                        break;
+                    }
+                    match pull(generated) {
+                        None => exhausted = true,
+                        Some(item) => {
+                            let _ = job_tx.send((next, item));
+                            next += 1;
+                            in_flight += 1;
+                        }
+                    }
+                }
+                if in_flight == 0 {
+                    break;
+                }
+                let Ok((i, r)) = res_rx.recv() else { break };
+                in_flight -= 1;
+                if fatal.is_some() {
+                    continue;
+                }
+                match r {
+                    Ok(v) => {
+                        pending.insert(i, Some(v));
+                    }
+                    Err(e) => {
+                        if is_aborted(&e) || fail_fast {
+                            fatal = Some(e);
+                            continue;
+                        }
+                        deferred.push(format!("{e:#}"));
+                        pending.insert(i, None);
+                    }
+                }
+                if let Err(e) = finish(self, collectors, &mut pending, &mut deferred) {
+                    fatal = Some(e);
+                    continue;
+                }
+            }
+            drop(job_tx);
+        });
+        if let Some(e) = fatal {
+            return Err(e);
+        }
+        Ok((done, deferred, times))
     }
 
     fn progress(&self, id: &str, times: &[f64], index: usize, total: usize) {
@@ -742,4 +1022,32 @@ fn error_inputs(schema: &NodeSchema, args: &Args) -> Map<String, Json> {
 fn run_all_nodes() -> bool {
     static V: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("CHAINNER_RUN_ALL_NODES").is_some_and(|v| v == "1"));
     *V
+}
+
+/// Everything a parallel batch worker needs to build its own executor.
+#[derive(Clone)]
+struct WorkerParts {
+    chain: Arc<Chain>,
+    options: Json,
+    control: Arc<Control>,
+    events: Events,
+    storage_dir: PathBuf,
+    send_broadcast: bool,
+    execution_number: u64,
+}
+
+impl WorkerParts {
+    fn build(&self, parent: Option<Arc<HashMap<NodeId, Outputs>>>) -> Executor {
+        Executor {
+            chain: self.chain.clone(),
+            options: self.options.clone(),
+            control: self.control.clone(),
+            events: self.events.clone(),
+            storage_dir: self.storage_dir.clone(),
+            send_broadcast: self.send_broadcast,
+            cache: RefCell::new(HashMap::new()),
+            parent,
+            execution_number: self.execution_number,
+        }
+    }
 }

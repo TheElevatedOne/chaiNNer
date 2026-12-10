@@ -130,7 +130,8 @@ pub fn tiler(model: &ModelDescriptor, exec: &Exec, img: &Image, tile_size: i64) 
             if exec.fp16 {
                 model_bytes /= 2;
             }
-            let mut total = total * 3 / 4;
+            // 75% of the total memory, shared by parallel batch workers
+            let mut total = total * 3 / 4 / crate::executor::parallel_workers() as u64;
             if limit > 0 {
                 total = total.min(limit);
             }
