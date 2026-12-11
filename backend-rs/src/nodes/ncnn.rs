@@ -247,7 +247,8 @@ fn upscale(ctx: &Ctx, img: &Image, model: &NcnnModel, tile: i64, separate_alpha:
                 budget = budget.min(total * 8 / 10);
             }
             Tiler::MaxTileSize(estimate_tile_size(budget, model.model.bin_length as u64, &rgb, 4))
-        });
+        })
+        .gpu_capped(tile, model.scale.max(1) as usize);
         let mut f = |t: &Image| -> Result<TileOut> { Ok(TileOut::Image(run_tile(&net, &dev, t, &input, &output, &check)?)) };
         let mut r = auto_split(&rgb, &mut f, tiler, &|p| (ctx.progress)(p))?;
         if r.channels >= 3 {

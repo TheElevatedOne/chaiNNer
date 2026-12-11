@@ -79,6 +79,11 @@ impl BackendProcess {
             .spawn()
             .with_context(|| format!("spawning {}", binary.display()))?;
         let tail = Arc::new(Mutex::new(Vec::new()));
+        // the whole output of this session, for bug reports
+        // (the previous session's log, e.g. of a crash, is kept as backend.old.log)
+        let log_path = paths.logs.join("backend.log");
+        let _ = std::fs::rename(&log_path, paths.logs.join("backend.old.log"));
+        let log = std::fs::File::create(&log_path).ok().map(|f| Arc::new(Mutex::new(f)));
         for stream in [
             child.stdout.take().map(|s| Box::new(s) as Box<dyn Read + Send>),
             child.stderr.take().map(|s| Box::new(s) as Box<dyn Read + Send>),
@@ -86,8 +91,8 @@ impl BackendProcess {
         .into_iter()
         .flatten()
         {
-            let tail = tail.clone();
-            std::thread::spawn(move || log_backend_output(stream, &tail));
+            let (tail, log) = (tail.clone(), log.clone());
+            std::thread::spawn(move || log_backend_output(stream, &tail, log.as_deref()));
         }
         Ok(Self {
             child: Mutex::new(Some(child)),
@@ -121,11 +126,16 @@ impl Drop for BackendProcess {
 
 /// Backend log records look like `[12:00:00] [1234] [LEVEL] message`. DEBUG and INFO
 /// go to the backend's own log files; the rest is passed on to stderr.
-fn log_backend_output(stream: Box<dyn Read + Send>, tail: &Mutex<Vec<String>>) {
-    let re = regex::Regex::new(r"^\s*\[[^\[\]]*\] \[\d*\] \[(\w+)\] (.*)$").unwrap();
+fn log_backend_output(stream: Box<dyn Read + Send>, tail: &Mutex<Vec<String>>, log: Option<&Mutex<std::fs::File>>) {
+    // `[time] [pid] [LEVEL] msg` (Python backend) or `[LEVEL] msg`
+    let re = regex::Regex::new(r"^\s*(?:\[[^\[\]]*\] \[\d*\] )?\[(\w+)\] (.*)$").unwrap();
     for line in BufReader::new(stream).lines().map_while(Result::ok) {
         if line.trim().is_empty() {
             continue;
+        }
+        if let Some(f) = log {
+            use std::io::Write;
+            let _ = writeln!(f.lock().unwrap(), "{line}");
         }
         let verbose = std::env::var_os("CHAINNER_VERBOSE").is_some();
         if let Some(c) = re.captures(&line) {
@@ -133,16 +143,14 @@ fn log_backend_output(stream: Box<dyn Read + Send>, tail: &Mutex<Vec<String>>) {
             if verbose || !matches!(level, "DEBUG" | "INFO") {
                 eprintln!("Backend: [{level}] {}", &c[2]);
             }
-        } else {
-            if verbose {
-                eprintln!("Backend: {line}");
-            }
-            let mut t = tail.lock().unwrap();
-            t.push(line);
-            let len = t.len();
-            if len > 40 {
-                t.drain(..len - 40);
-            }
+        } else if verbose {
+            eprintln!("Backend: {line}");
+        }
+        let mut t = tail.lock().unwrap();
+        t.push(line);
+        let len = t.len();
+        if len > 40 {
+            t.drain(..len - 40);
         }
     }
 }

@@ -31,6 +31,8 @@ pub struct ExecState {
     pub node_time: HashMap<String, f64>,
     pub generators: HashSet<String>,
     pub autorun_started: bool,
+    /// Stop was pressed (the /run reply that follows is not a normal finish)
+    pub stopped: bool,
 }
 
 impl ExecState {
@@ -69,7 +71,7 @@ fn run_nodes(app: &mut App) {
         for n in &nodes {
             let Some(schema) = schemata.get(&n.schema_id) else {
                 invalid.push(format!(
-                    "• {}: this node is not available (install the \"{}\" package in Manage Dependencies, or delete the node)",
+                    "• {}: this node is not available in this version of chaiNNer (from the \"{}\" package); delete it to run the chain",
                     n.schema_id,
                     super::schema_package(&n.schema_id)
                 ));
@@ -117,6 +119,7 @@ fn run_nodes(app: &mut App) {
     };
     let options = app.settings.package_options(&app.packages);
     app.exec.status = Status::Running;
+    app.exec.stopped = false;
     app.status = "Running...".into();
     let (tx, ctx) = app.send();
     std::thread::spawn(move || {
@@ -151,8 +154,17 @@ pub fn run_done(app: &mut App, r: Result<RunResponse, String>, secs: f64) {
             app.alert("Error", &text);
         }
         Ok(RunResponse::AlreadyRunning { .. }) => app.alert("Error", "Cannot start because a previous executor is still running."),
+        Ok(_) if app.exec.stopped => app.status = "Stopped".into(),
         Ok(_) => app.status = format!("Finished in {secs:.2} s"),
         Err(e) => app.alert("Error", &format!("An unexpected error occurred: {e}")),
+    }
+    reset(app);
+}
+
+/// The backend process died: whatever was running is gone.
+pub fn backend_died(app: &mut App) {
+    if app.exec.status != Status::Ready {
+        app.status = "Error".into();
     }
     reset(app);
 }
@@ -191,6 +203,7 @@ pub fn pause(app: &mut App) {
 
 pub fn stop(app: &mut App) {
     if app.exec.status != Status::Ready {
+        app.exec.stopped = true;
         control(app, "kill");
     }
 }

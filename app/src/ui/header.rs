@@ -123,7 +123,7 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                         exec::stop(app);
                     }
                     ui.separator();
-                    if ui.button("Manage Dependencies").clicked() {
+                    if ui.button("System Info").clicked() {
                         app.dialogs.open_deps(app.client.clone(), app.send());
                     }
                 });
@@ -194,7 +194,7 @@ pub fn header(app: &mut App, ui: &mut Ui) {
                         if ib(ui, "⚙", "Settings") {
                             app.dialogs.settings = true;
                         }
-                        if ib(ui, "📦", "Manage Dependencies") {
+                        if ib(ui, "📦", "System Info") {
                             app.dialogs.open_deps(app.client.clone(), app.send());
                         }
                         if ib(ui, "❓", "Node Documentation (F1)") {

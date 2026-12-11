@@ -511,6 +511,40 @@ fn pad(args: &[Type], mode: u8) -> Type {
 
 // ---- Node's posix `path` ----
 
+// Node's `path` is platform dependent: POSIX rules here, Windows rules (both
+// separators, drive letters) below.
+#[cfg(windows)]
+pub fn path_dirname(p: &str) -> String {
+    match std::path::Path::new(p).parent() {
+        Some(d) if !d.as_os_str().is_empty() => d.to_string_lossy().into_owned(),
+        Some(_) => ".".into(),
+        None => p.to_string(),
+    }
+}
+
+#[cfg(windows)]
+pub fn path_basename(p: &str) -> String {
+    std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+#[cfg(windows)]
+fn path_resolve(p: &str) -> String {
+    use std::path::Component;
+    let abs = std::path::absolute(p).unwrap_or_else(|_| std::path::PathBuf::from(p));
+    let mut out = std::path::PathBuf::new();
+    for c in abs.components() {
+        match c {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::CurDir => {}
+            c => out.push(c.as_os_str()),
+        }
+    }
+    out.to_string_lossy().into_owned()
+}
+
+#[cfg(not(windows))]
 pub fn path_dirname(p: &str) -> String {
     if p.is_empty() {
         return ".".into();
@@ -536,10 +570,11 @@ pub fn path_dirname(p: &str) -> String {
     }
 }
 
+#[cfg(not(windows))]
 pub fn path_basename(p: &str) -> String {
     let t = p.trim_end_matches('/');
     if t.is_empty() {
-        return if p.is_empty() { String::new() } else { String::new() };
+        return String::new();
     }
     t.rsplit('/').next().unwrap_or("").to_string()
 }
@@ -552,6 +587,7 @@ pub fn path_extname(base: &str) -> String {
     }
 }
 
+#[cfg(not(windows))]
 fn path_normalize(p: &str) -> String {
     let abs = p.starts_with('/');
     let mut parts: Vec<&str> = Vec::new();
@@ -578,6 +614,7 @@ fn path_normalize(p: &str) -> String {
     }
 }
 
+#[cfg(not(windows))]
 fn path_resolve(p: &str) -> String {
     if p.starts_with('/') {
         path_normalize(p)
@@ -671,7 +708,7 @@ fn go_into_directory(scope: &Rc<Scope>, args: &[Type]) -> Result<Type, String> {
                 } else if let Some(c) = r.chars().find(|c| matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*') || (*c as u32) < 0x20) {
                     new_error(scope, &format!("Invalid character '{c}' in folder name."))
                 } else if let Type::StrLit(b) = base {
-                    Type::str_lit(&path_resolve(&format!("{b}/{r}")))
+                    Type::str_lit(&path_resolve(&format!("{b}{}{r}", std::path::MAIN_SEPARATOR)))
                 } else {
                     union(&[Type::String, error_default(scope)])
                 }

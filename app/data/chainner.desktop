@@ -9,4 +9,4 @@ Terminal=false
 Categories=Graphics;2DGraphics;RasterGraphics;
 Keywords=upscale;image;batch;node;ai;esrgan;pytorch;onnx;ncnn;
 MimeType=application/x-chainner-chain;
-StartupWMClass=io.github.TheElevatedOne.chaiNNer_rs
+StartupWMClass=chainner

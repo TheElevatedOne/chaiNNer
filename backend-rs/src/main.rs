@@ -37,6 +37,7 @@ Options:
 ";
 
 fn main() -> anyhow::Result<()> {
+    exit_on_device_loss();
     // CubeCL's default ("balanced") autotune intermittently picks kernels that
     // give wrong results in some fused graphs (seen in RIFE alignment); the
     // minimal level has been reliable. Set CUBECL_AUTOTUNE_LEVEL to override.
@@ -124,6 +125,8 @@ fn main() -> anyhow::Result<()> {
         events,
         setup_events,
         running: Mutex::new(None),
+        individual: Mutex::new(Default::default()),
+        individual_cache: Mutex::new(Default::default()),
         storage_dir,
         shutdown: tokio::sync::Notify::new(),
         system: Mutex::new(sysinfo::System::new()),
@@ -147,4 +150,29 @@ fn main() -> anyhow::Result<()> {
             .await?;
         anyhow::Ok(())
     })
+}
+
+/// A lost GPU device (a driver reset, e.g. after the watchdog killed a long kernel)
+/// can't be recovered: wgpu and CubeCL panic on their own threads and later GPU
+/// calls may wait forever. Exit instead, so the app restarts the backend.
+fn exit_on_device_loss() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        default(info);
+        let msg = info
+            .payload()
+            .downcast_ref::<String>()
+            .cloned()
+            .or_else(|| info.payload().downcast_ref::<&str>().map(|s| s.to_string()))
+            .unwrap_or_default();
+        let lost = ["device is lost", "Device lost", "DeviceLost", "BufferAsyncError"];
+        if lost.iter().any(|l| msg.contains(l)) {
+            eprintln!("[ERROR] The GPU device was lost (the driver reset it). Exiting; restart chaiNNer's backend.");
+            // let a pending error response go out first
+            std::thread::spawn(|| {
+                std::thread::sleep(std::time::Duration::from_millis(1500));
+                std::process::exit(3);
+            });
+        }
+    }));
 }

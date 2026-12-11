@@ -1,5 +1,6 @@
 //! The HTTP API of the Python backend (`server_host.py` + `server.py`).
 
+use std::collections::HashMap;
 use std::convert::Infallible;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -24,6 +25,9 @@ pub struct AppState {
     pub events: broadcast::Sender<(String, Json)>,
     pub setup_events: broadcast::Sender<(String, Json)>,
     pub running: Mutex<Option<Arc<Control>>>,
+    /// nodes run individually: their running executors and their last outputs
+    pub individual: Mutex<HashMap<String, Arc<Control>>>,
+    pub individual_cache: Mutex<HashMap<String, crate::executor::Outputs>>,
     pub storage_dir: PathBuf,
     pub shutdown: tokio::sync::Notify,
     pub system: Mutex<sysinfo::System>,
@@ -43,7 +47,7 @@ pub fn router(state: Shared) -> Router {
         .route("/system-usage", get(system_usage))
         .route("/run", post(run))
         .route("/run/individual", post(run_individual))
-        .route("/clear-cache/individual", post(|| async { axum::Json(json!({"type": "success"})) }))
+        .route("/clear-cache/individual", post(clear_cache_individual))
         .route("/pause", post(pause))
         .route("/resume", post(resume))
         .route("/kill", post(kill))
@@ -132,11 +136,12 @@ async fn run(State(s): State<Shared>, JsonBody(body): JsonBody<Json>) -> Respons
     });
     let storage = s.storage_dir.clone();
     let events2 = events.clone();
+    let cache = s.individual_cache.lock().unwrap().clone();
     let result = tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
         let chain = Chain::parse(&body["data"])?;
         let options = body.get("options").cloned().unwrap_or(json!({}));
         let send_broadcast = body.get("sendBroadcastData").and_then(Json::as_bool).unwrap_or(true);
-        let executor = Executor::new(chain, options, control, events2, storage, send_broadcast);
+        let executor = Executor::new(chain, options, control, events2, storage, send_broadcast).with_static(cache);
         executor.run()
     })
     .await;
@@ -175,11 +180,65 @@ fn error_data(e: &anyhow::Error) -> Json {
     })
 }
 
-async fn run_individual() -> Response {
-    json_response(
-        StatusCode::INTERNAL_SERVER_ERROR,
-        json!({"type": "error", "message": "Running single nodes is not supported by this backend yet.", "exception": "", "source": null}),
-    )
+/// Runs one node with the given input values (`{schemaId, id, inputs, options}`),
+/// e.g. Load Image as soon as a file is picked, for its preview and output types.
+async fn run_individual(State(s): State<Shared>, JsonBody(body): JsonBody<Json>) -> Response {
+    let id = body["id"].as_str().unwrap_or("").to_string();
+    let schema_id = body["schemaId"].as_str().unwrap_or("").to_string();
+    s.individual_cache.lock().unwrap().remove(&id);
+    let control = Arc::new(Control::default());
+    // a newer run of the same node replaces the old one
+    if let Some(old) = s.individual.lock().unwrap().insert(id.clone(), control.clone()) {
+        old.aborted.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    let sender = s.events.clone();
+    let events: Events = Arc::new(move |event: &str, data: Json| {
+        if matches!(event, "node-finish" | "node-broadcast" | "execution-error") {
+            let _ = sender.send((event.to_string(), data));
+        }
+    });
+    let storage = s.storage_dir.clone();
+    let (id2, control2) = (id.clone(), control.clone());
+    let result = tokio::task::spawn_blocking(move || -> anyhow::Result<Option<crate::executor::Outputs>> {
+        let inputs: Vec<Json> = body["inputs"].as_array().cloned().unwrap_or_default().into_iter().map(|v| json!({"type": "value", "value": v})).collect();
+        let chain = Chain::parse(&json!([{ "id": id2, "schemaId": schema_id, "inputs": inputs }]))?;
+        let options = body.get("options").cloned().unwrap_or(json!({}));
+        let executor = Executor::new(chain, options, control2, events, storage, true);
+        executor.run_single(&id2)
+    })
+    .await;
+    {
+        let mut running = s.individual.lock().unwrap();
+        if running.get(&id).is_some_and(|c| Arc::ptr_eq(c, &control)) {
+            running.remove(&id);
+        }
+    }
+    match result {
+        Ok(Ok(out)) => {
+            if let Some(out) = out
+                && !control.aborted.load(std::sync::atomic::Ordering::Relaxed)
+            {
+                s.individual_cache.lock().unwrap().insert(id, out);
+            }
+            json_response(StatusCode::OK, json!({"success": true, "data": null}))
+        }
+        Ok(Err(e)) if is_aborted(&e) => json_response(StatusCode::OK, json!({"success": true, "data": null})),
+        Ok(Err(e)) => {
+            let msg = match e.downcast_ref::<NodeError>() {
+                Some(n) => format!("{:#}", n.error),
+                None => format!("{e:#}"),
+            };
+            json_response(StatusCode::OK, json!({"success": false, "error": msg}))
+        }
+        Err(join) => json_response(StatusCode::OK, json!({"success": false, "error": join.to_string()})),
+    }
+}
+
+async fn clear_cache_individual(State(s): State<Shared>, JsonBody(body): JsonBody<Json>) -> Response {
+    if let Some(id) = body["id"].as_str() {
+        s.individual_cache.lock().unwrap().remove(id);
+    }
+    json_response(StatusCode::OK, json!({"success": true, "data": null}))
 }
 
 fn with_running(s: &Shared, f: impl FnOnce(&Control)) -> Response {

@@ -10,12 +10,11 @@ pub mod types;
 pub mod union;
 pub mod without;
 
-pub use expr::Expr;
-pub use intersection::{intersect, intersect2, is_disjoint_with};
+pub use intersection::{intersect2, is_disjoint_with};
 pub use scope::{Scope, ScopeBuilder, evaluate};
 pub use types::Type;
 pub use union::{union, union2};
-pub use without::{is_subset_of, without};
+pub use without::without;
 
 use std::rc::Rc;
 use types::StructDescriptor;

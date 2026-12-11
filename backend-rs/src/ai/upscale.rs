@@ -111,7 +111,7 @@ pub fn tiler(model: &ModelDescriptor, exec: &Exec, img: &Image, tile_size: i64) 
     if model.tiling == super::model::Tiling::Internal {
         return Tiler::NoTiling;
     }
-    Tiler::parse(tile_size, || {
+    let t = Tiler::parse(tile_size, || {
         let mut model_bytes = model.param_bytes();
         let limit = (exec.budget_limit_gib * (1u64 << 30) as f64) as u64;
         if exec.is_cpu {
@@ -138,7 +138,8 @@ pub fn tiler(model: &ModelDescriptor, exec: &Exec, img: &Image, tile_size: i64) 
             let elem = if exec.fp16 && model.supports_half { 2 } else { 4 };
             Tiler::MaxTileSize(super::tiling::estimate_tile_size(total * 8 / 10, model_bytes, img, elem))
         }
-    })
+    });
+    if exec.is_cpu { t } else { t.gpu_capped(tile_size, model.scale) }
 }
 
 fn denoise_and_flatten_alpha(img: &Image) -> Vec<f32> {

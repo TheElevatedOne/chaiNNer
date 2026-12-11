@@ -32,6 +32,25 @@ impl Tiler {
         }
     }
 
+    /// Caps the automatic choices (0 = estimate, -2 = maximum) so that one tile's
+    /// output is at most `CHAINNER_GPU_TILE_OUTPUT` (default 1024) pixels wide.
+    /// Each kernel then stays well inside the GPU driver's watchdog (Linux amdgpu
+    /// resets the GPU after 10 s, Windows TDR after 2 s); one 64-channel 3x3
+    /// convolution over 1024² takes ~0.7 s on an RX 6000-class GPU here.
+    pub fn gpu_capped(self, tile_size: i64, scale: usize) -> Tiler {
+        if tile_size != 0 && tile_size != -2 {
+            return self;
+        }
+        let out = std::env::var("CHAINNER_GPU_TILE_OUTPUT").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(1024);
+        let t = (out / scale.max(1)).max(64);
+        let cap = 1usize << (usize::BITS - 1 - t.leading_zeros());
+        match self {
+            Tiler::MaxTileSize(m) => Tiler::MaxTileSize(m.min(cap)),
+            Tiler::NoTiling => Tiler::MaxTileSize(cap),
+            t => t,
+        }
+    }
+
     pub fn bounded(tile_size: usize, min: Option<Size>, max: Option<Size>) -> Tiler {
         let (min_w, min_h) = min.unwrap_or((1, 1));
         let (max_w, max_h) = max.unwrap_or((1 << 31, 1 << 31));

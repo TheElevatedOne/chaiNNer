@@ -427,10 +427,7 @@ fn show_missing(ui: &mut Ui, cx: &Ctx, ed: &mut EditorState, node: &Node, action
         ui.scope_builder(UiBuilder::new().max_rect(inner), |ui| {
             ui.label(RichText::new("This node is not available.").color(theme::YELLOW));
             ui.label(RichText::new(format!("Package: {package}\nNode: {}", node.schema_id)).small().color(theme::G400));
-            ui.label(RichText::new("Install the package to use it again. Its settings and connections are kept.").small().color(theme::G400));
-            if ui.button("Manage Dependencies").clicked() {
-                actions.push(Action::OpenDeps);
-            }
+            ui.label(RichText::new("This version of chaiNNer doesn't have it. Its settings and connections are kept when you save the chain.").small().color(theme::G400));
         });
         ui.add_space(8.0);
         let rect = Rect::from_min_size(pos, vec2(width, ui.min_rect().height()));
@@ -478,10 +475,6 @@ fn show_missing(ui: &mut Ui, cx: &Ctx, ed: &mut EditorState, node: &Node, action
     r.context_menu(|ui| {
         if ui.button("Delete").clicked() {
             actions.push(Action::Menu(id.clone(), "delete"));
-            ui.close();
-        }
-        if ui.button("Manage Dependencies").clicked() {
-            actions.push(Action::OpenDeps);
             ui.close();
         }
     });

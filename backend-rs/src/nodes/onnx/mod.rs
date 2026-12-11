@@ -449,7 +449,8 @@ fn upscale(ctx: &Ctx, img: &Image, model: &OnnxModel, tile: i64, separate_alpha:
             if tile == 0 {
                 bail!("ONNX upscaling does not support automatic tile size estimation");
             }
-            Tiler::parse(tile, || Tiler::NoTiling)
+            let scale = model.info.scale_width.max(model.info.scale_height).unwrap_or(4);
+            Tiler::parse(tile, || Tiler::NoTiling).gpu_capped(tile, scale)
         }
     };
     let check = || ctx.check();

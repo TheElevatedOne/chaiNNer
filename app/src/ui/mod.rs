@@ -7,6 +7,7 @@ pub mod editor;
 pub mod exec;
 pub mod header;
 pub mod history;
+pub mod individual;
 pub mod inputs;
 pub mod node;
 pub mod palette;
@@ -28,7 +29,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-pub const APP_ID: &str = "io.github.TheElevatedOne.chaiNNer_rs";
+/// Wayland app_id / X11 WM_CLASS (matches `data/chainner.desktop`).
+pub const APP_ID: &str = "chainner";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The chaiNNer version written into saved chains (keeps files readable by upstream).
 pub const CHAIN_VERSION: &str = "0.26.1";
@@ -76,6 +78,7 @@ pub enum Msg {
     Deps(serde_json::Map<String, Value>),
     Installed(Result<(), String>),
     Screenshot(Arc<egui::ColorImage>),
+    Individual(String, Result<Value, String>),
 }
 
 pub enum Phase {
@@ -107,6 +110,7 @@ pub struct App {
     pub features: Vec<FeatureState>,
     pub chain: Chain,
     pub type_state: TypeState,
+    pub individual: individual::IndividualState,
     /// Output types reported by the backend while running (`node-broadcast`).
     pub narrowing: HashMap<String, HashMap<OutputId, Type>>,
     pub output_data: HashMap<String, Value>,
@@ -124,6 +128,9 @@ pub struct App {
     pub clipboard: Option<Chain>,
     quit_confirmed: bool,
     screenshot_state: Option<(std::time::Instant, bool)>,
+    /// the backend died and is being restarted (keep the open chain)
+    restarting: bool,
+    backend_checked: std::time::Instant,
     pub types_dirty: bool,
 }
 
@@ -153,6 +160,7 @@ impl App {
             features: Vec::new(),
             chain: Chain::default(),
             type_state: TypeState::default(),
+            individual: Default::default(),
             narrowing: HashMap::new(),
             output_data: HashMap::new(),
             previews: HashMap::new(),
@@ -169,6 +177,8 @@ impl App {
             clipboard: None,
             quit_confirmed: false,
             screenshot_state: None,
+            restarting: false,
+            backend_checked: std::time::Instant::now(),
             types_dirty: false,
         };
         app.history.reset(&app.chain);
@@ -189,6 +199,31 @@ impl App {
     }
 
     // ---------------- backend ----------------
+
+    /// Restarts the backend this app started if it exited (a crash, or a lost GPU
+    /// device after a driver reset), keeping the open chain.
+    fn watch_backend(&mut self) {
+        if !matches!(self.phase, Phase::Ready) || self.backend_checked.elapsed().as_secs() < 1 {
+            return;
+        }
+        self.backend_checked = std::time::Instant::now();
+        let Some(p) = self.process.clone() else { return };
+        if p.is_running() {
+            return;
+        }
+        let tail = p.tail.lock().unwrap().iter().rev().take(12).rev().cloned().collect::<Vec<_>>().join("\n");
+        exec::backend_died(self);
+        self.individual = Default::default();
+        self.client = None;
+        self.process = None;
+        self.restarting = true;
+        self.phase = Phase::Starting { message: "Restarting the backend...".into(), progress: None };
+        self.alert(
+            "Error",
+            &format!("The backend stopped unexpectedly and was restarted. If it happened while upscaling, try a smaller tile size.\n\nLast output (full log: {}):\n{tail}", self.paths.logs.join("backend.old.log").display()),
+        );
+        self.start_backend();
+    }
 
     fn start_backend(&mut self) {
         let (tx, ctx) = self.send();
@@ -283,7 +318,9 @@ impl App {
             self.status = "Ready".into();
             exec::listen_events(self);
             header::start_usage_polling(self);
-            if let Some(p) = self.opts.open.clone() {
+            if std::mem::take(&mut self.restarting) {
+                self.status = "The backend was restarted".into();
+            } else if let Some(p) = self.opts.open.clone() {
                 self.open_path(&p);
             } else if !self.settings.startup_template.is_empty() {
                 let t = PathBuf::from(&self.settings.startup_template);
@@ -344,6 +381,7 @@ impl App {
             }
             Msg::Usage(u) => self.usage = u,
             Msg::RunDone(r, t) => exec::run_done(self, r, t),
+            Msg::Individual(id, r) => individual::done(self, &id, r),
             Msg::Control(what, r) => exec::control_done(self, what, r),
             Msg::FileChosen(purpose, path) => self.file_chosen(purpose, path),
             Msg::Deps(d) => self.dialogs.installed = Some(d),
@@ -729,7 +767,7 @@ impl App {
         let sc = |m: Modifiers, k: Key| KeyboardShortcut::new(m, k);
         let c = Modifiers::COMMAND;
         let cs = Modifiers::COMMAND | Modifiers::SHIFT;
-        let mut hit = |s: KeyboardShortcut| ctx.input_mut(|i| i.consume_shortcut(&s));
+        let hit = |s: KeyboardShortcut| ctx.input_mut(|i| i.consume_shortcut(&s));
         if hit(sc(c, Key::N)) {
             self.guarded(Pending::New);
         }
@@ -825,7 +863,7 @@ fn missing_nodes_text(ids: &[String]) -> String {
         }
     }
     let mut text = format!(
-        "{} node(s) of this chain are not available, usually because their package is not installed. They stay in the chain, marked with a warning, and cannot run until the package is installed (Manage Dependencies), or you delete them.\n",
+        "{} node(s) of this chain are not available in this version of chaiNNer (for example the TensorRT nodes). They stay in the chain, marked with a warning, and the chain can't run until you delete them.\n",
         ids.len()
     );
     for (pkg, nodes) in by_pkg {
@@ -859,9 +897,11 @@ impl eframe::App for App {
                 self.on_close(&ctx);
             }
         }
+        self.watch_backend();
         if self.types_dirty {
             self.recompute_types();
         }
+        individual::tick(self);
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(self.title()));
         if matches!(self.phase, Phase::Ready) && self.alerts.is_empty() {
             self.shortcuts(&ctx);

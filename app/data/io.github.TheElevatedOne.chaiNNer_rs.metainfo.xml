@@ -16,7 +16,7 @@
       version, and runs AI models on Nvidia, AMD (ROCm on Linux) and Intel GPUs.
     </p>
   </description>
-  <launchable type="desktop-id">io.github.TheElevatedOne.chaiNNer_rs.desktop</launchable>
+  <launchable type="desktop-id">chainner.desktop</launchable>
   <url type="homepage">https://github.com/TheElevatedOne/chaiNNer-rs</url>
   <url type="bugtracker">https://github.com/TheElevatedOne/chaiNNer-rs/issues</url>
   <developer id="io.github.theelevatedone">

@@ -424,12 +424,6 @@ pub struct FeatureState {
     pub details: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-pub struct PythonInfo {
-    pub python: String,
-    pub version: String,
-}
-
 /// All node schemata, indexed by id.
 #[derive(Default)]
 pub struct SchemaMap {

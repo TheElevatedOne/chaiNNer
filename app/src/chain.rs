@@ -220,8 +220,17 @@ impl Chain {
             let schema_id = s(data.get("schemaId")).unwrap_or_default();
             // unavailable nodes stay in the chain (shown with a warning,
             // saved unchanged, usable again once their package is installed)
-            if schemata.get(&schema_id).is_none() {
-                missing.push(schema_id.clone());
+            let mut input_data = id_map(data.get("inputData"), |v| (!v.is_null()).then(|| v.clone()));
+            match schemata.get(&schema_id) {
+                // like chaiNNer: inputs without a saved value get their default
+                Some(schema) => {
+                    for i in &schema.inputs {
+                        if let Some(d) = i.default_value() {
+                            input_data.entry(i.id).or_insert(d);
+                        }
+                    }
+                }
+                None => missing.push(schema_id.clone()),
             }
             let id = s(n.get("id")).ok_or_else(|| anyhow!("node without id"))?;
             let pos = n.get("position");
@@ -233,7 +242,7 @@ impl Chain {
                     x: f(pos.and_then(|p| p.get("x"))).unwrap_or(0.0),
                     y: f(pos.and_then(|p| p.get("y"))).unwrap_or(0.0),
                 },
-                input_data: id_map(data.get("inputData"), |v| (!v.is_null()).then(|| v.clone())),
+                input_data,
                 input_height: id_map(data.get("inputHeight"), Value::as_f64),
                 output_height: id_map(data.get("outputHeight"), Value::as_f64),
                 node_width: f(data.get("nodeWidth")),

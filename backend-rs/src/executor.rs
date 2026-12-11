@@ -255,6 +255,35 @@ impl Executor {
         }
     }
 
+    /// Outputs computed earlier (nodes run individually), used instead of running
+    /// those nodes again (Python's `parent_cache=OutputCache(static_data=...)`).
+    pub fn with_static(mut self, outputs: HashMap<NodeId, Outputs>) -> Self {
+        if !outputs.is_empty() {
+            self.parent = Some(Arc::new(outputs));
+        }
+        self
+    }
+
+    /// Runs one node on its own (`/run/individual`): a regular node returns its
+    /// outputs; a generator is only started, for its broadcast (not iterated).
+    pub fn run_single(&self, id: &NodeId) -> Result<Option<Outputs>> {
+        let node = &self.chain.nodes[id];
+        match node.imp {
+            Imp::Regular(_) => self.process(id).map(Some),
+            Imp::Generator(f) => {
+                let schema = node.schema;
+                let args = self.gather_inputs(id, &HashSet::new())?;
+                let start = Instant::now();
+                let einputs = error_inputs(schema, &args);
+                let g = self.with_ctx(schema, id, |ctx| f(ctx, args)).map_err(|e| self.node_error(id, einputs, e))?;
+                self.broadcast(id, &g.outputs, Some(g.expected_length));
+                self.emit("node-finish", json!({ "nodeId": id, "executionTime": start.elapsed().as_secs_f64() }));
+                Ok(None)
+            }
+            _ => bail!("Invalid node kind {} attempted to run individually", node.schema.kind),
+        }
+    }
+
     fn emit(&self, event: &str, data: Json) {
         (self.events)(event, data);
     }
@@ -311,6 +340,8 @@ impl Executor {
             return Ok(v);
         }
         if let Some(v) = self.parent.as_ref().and_then(|p| p.get(id)).cloned() {
+            // (kept, so parallel workers built from this cache see it too)
+            self.cache.borrow_mut().insert(id.clone(), v.clone());
             return Ok(v);
         }
         let (schema, imp) = {

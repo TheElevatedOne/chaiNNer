@@ -1,7 +1,7 @@
-//! Blocking HTTP client for the Python backend (`src/common/Backend.ts`).
+//! Blocking HTTP client for the backend (`src/common/Backend.ts` in chaiNNer).
 //! Calls are made on worker threads; results reach GTK through channels.
 
-use crate::schema::{FeatureState, NodesResponse, Package, PythonInfo};
+use crate::schema::{FeatureState, NodesResponse, Package};
 use anyhow::{Context, Result, anyhow};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -116,9 +116,6 @@ impl Client {
     }
     pub fn features(&self) -> Result<Vec<FeatureState>> {
         self.get("/features")
-    }
-    pub fn python_info(&self) -> Result<PythonInfo> {
-        self.get("/python-info")
     }
     pub fn system_usage(&self) -> Result<Vec<UsageEntry>> {
         self.get("/system-usage")

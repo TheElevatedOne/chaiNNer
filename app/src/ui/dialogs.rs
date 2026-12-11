@@ -293,7 +293,7 @@ fn human_size(bytes: f64) -> String {
 fn deps(app: &mut App, ctx: &egui::Context) {
     let mut open = true;
     let mut action: Option<(String, bool)> = None;
-    egui::Window::new("Dependency Manager")
+    egui::Window::new("System Info")
         .open(&mut open)
         .collapsible(false)
         .pivot(egui::Align2::CENTER_CENTER)

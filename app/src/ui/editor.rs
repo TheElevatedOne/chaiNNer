@@ -47,7 +47,6 @@ pub enum Action {
     BeginConnect(HandleRef),
     ToggleCollapse(String),
     Menu(String, &'static str),
-    OpenDeps,
 }
 
 pub struct EditorState {
@@ -516,10 +515,6 @@ fn apply_actions(app: &mut App, actions: Vec<Action>) {
                 app.commit();
             }
             Action::Menu(id, what) => node_menu(app, &id, what),
-            Action::OpenDeps => {
-                let (c, send) = (app.client.clone(), app.send());
-                app.dialogs.open_deps(c, send);
-            }
         }
     }
 }

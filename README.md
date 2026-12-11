@@ -70,7 +70,7 @@ To install system-wide, copy these files:
 |---|---|
 | `app/target/release/chainner-rs` | `/usr/bin/` |
 | `backend-rs/target/release/chainner-backend` | `/usr/lib/chainner-rs/` |
-| `app/data/io.github.TheElevatedOne.chaiNNer_rs.desktop` | `/usr/share/applications/` |
+| `app/data/chainner.desktop` | `/usr/share/applications/` |
 | `app/data/io.github.TheElevatedOne.chaiNNer_rs.metainfo.xml` | `/usr/share/metainfo/` |
 | `app/data/io.github.TheElevatedOne.chaiNNer_rs.mime.xml` | `/usr/share/mime/packages/` |
 | `app/data/io.github.TheElevatedOne.chaiNNer_rs.png` | `/usr/share/icons/hicolor/256x256/apps/` |
